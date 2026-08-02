@@ -1,17 +1,12 @@
 import React, { useState } from "react";
-import { FaBars, FaTimes, FaVolumeUp, FaVolumeMute } from "react-icons/fa";
+import { FaVolumeUp, FaVolumeMute } from "react-icons/fa";
 import { blip, isSfxOn, toggleSfx } from "../sfx";
+import ThemeToggle from "./ThemeToggle";
 
-const links = [
-  ["stages", "Stages"],
-  ["campaign", "Campaign"],
-  ["skills", "Skills"],
-  ["about", "About"],
-  ["contact", "Contact"],
-];
-
+// Not a nav bar — two floating clusters over the scene. The header itself is
+// transparent and click-through; only the clusters take pointer events, so the
+// road behind stays visible and clickable right up to the top of the page.
 const NavBar = () => {
-  const [open, setOpen] = useState(false);
   const [sfx, setSfx] = useState(isSfxOn());
 
   const handleSfx = () => {
@@ -21,68 +16,31 @@ const NavBar = () => {
   };
 
   return (
-    <header className="fixed inset-x-0 top-0 z-30 h-[4.5rem] border-b-2 border-rule bg-ink/95 backdrop-blur">
-      <nav className="shell flex h-full items-center justify-between gap-4">
-        <a href="#top" className="font-display text-sm text-fg md:text-base">
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex h-[4.5rem] items-center">
+      <div className="shell flex w-full items-center justify-between gap-4">
+        <a
+          href="#top"
+          className="brand-mark pointer-events-auto font-display text-sm text-fg transition-opacity hover:opacity-70 md:text-base"
+        >
           SARANSH<span className="text-gold">.</span>
         </a>
 
-        <ul className="hidden items-center gap-7 text-sm font-semibold uppercase tracking-wider lg:flex">
-          {links.map(([id, label]) => (
-            <li key={id}>
-              <a
-                href={`#${id}`}
-                onMouseEnter={() => blip(660)}
-                className="text-dim transition-colors hover:text-gold"
-              >
-                {label}
-              </a>
-            </li>
-          ))}
-        </ul>
+        <div className="chrome-cluster pointer-events-auto">
+          <ThemeToggle />
 
-        <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={handleSfx}
             aria-pressed={sfx}
             aria-label={sfx ? "Turn sound off" : "Turn sound on"}
-            className={`border-2 p-2 transition-colors ${
-              sfx
-                ? "border-gold text-gold"
-                : "border-rule text-dim hover:text-fg"
+            className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
+              sfx ? "text-gold" : "text-dim hover:text-fg"
             }`}
           >
             {sfx ? <FaVolumeUp size={14} /> : <FaVolumeMute size={14} />}
           </button>
-
-          <button
-            type="button"
-            onClick={() => setOpen(!open)}
-            aria-expanded={open}
-            aria-label={open ? "Close menu" : "Open menu"}
-            className="border-2 border-rule p-2 text-dim lg:hidden"
-          >
-            {open ? <FaTimes size={14} /> : <FaBars size={14} />}
-          </button>
         </div>
-      </nav>
-
-      {open && (
-        <ul className="border-b-2 border-rule bg-ink px-5 py-4 text-lg font-semibold uppercase lg:hidden">
-          {links.map(([id, label]) => (
-            <li key={id}>
-              <a
-                href={`#${id}`}
-                onClick={() => setOpen(false)}
-                className="block py-2.5 text-dim"
-              >
-                {label}
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
+      </div>
     </header>
   );
 };

@@ -1,5 +1,45 @@
 @import url("https://fonts.googleapis.com/css2?family=Bungee&family=Chakra+Petch:wght@400;500;600;700&display=swap");
 
+/* ─── TIME OF DAY ───────────────────────────────────────────────────────────
+   Channel triplets so Tailwind's /opacity modifiers keep working. The whole
+   page, the boards and the 3D scene all key off data-theme on <html>. */
+:root,
+:root[data-theme="night"] {
+  --ink: 18 16 27;
+  --surface: 28 25 48;
+  --rule: 46 42 70;
+  --dim: 154 147 176;
+  --fg: 237 233 245;
+  --gold: 255 210 63;
+  --coral: 255 77 109;
+  --cyan: 76 201 240;
+
+  --face: 14 12 24;
+  --frame: 43 39 66;
+  --lamp: 255 233 168;
+  --lamp-glow: 0.4;
+  --scan: 0.014;
+  --btn-shadow: 122 100 20;
+}
+
+:root[data-theme="day"] {
+  --ink: 238 241 247;
+  --surface: 255 255 255;
+  --rule: 199 205 220;
+  --dim: 86 92 110;
+  --fg: 20 19 28;
+  --gold: 138 94 0;
+  --coral: 194 31 66;
+  --cyan: 11 111 148;
+
+  --face: 255 255 255;
+  --frame: 168 175 192;
+  --lamp: 120 126 145;
+  --lamp-glow: 0; /* lamps are off in daylight */
+  --scan: 0;
+  --btn-shadow: 196 172 118;
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -7,7 +47,17 @@
 @layer base {
   html {
     scroll-behavior: smooth;
-    background-color: #12101b;
+    /* the road and the speedo report progress; the browser bar is noise */
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    background-color: rgb(var(--ink));
+  }
+
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+    display: none;
   }
 
   body {
@@ -15,8 +65,8 @@
     /* faint scanline wash — the only ambient texture on the page */
     background-image: repeating-linear-gradient(
       180deg,
-      rgba(255, 255, 255, 0.014) 0px,
-      rgba(255, 255, 255, 0.014) 1px,
+      rgb(255 255 255 / var(--scan)) 0px,
+      rgb(255 255 255 / var(--scan)) 1px,
       transparent 1px,
       transparent 3px
     );
@@ -28,13 +78,13 @@
   }
 
   :focus-visible {
-    outline: 3px solid #ffd23f;
+    outline: 3px solid rgb(var(--gold));
     outline-offset: 3px;
   }
 
   ::selection {
-    background: #ffd23f;
-    color: #12101b;
+    background: rgb(var(--gold));
+    color: rgb(var(--ink));
   }
 }
 
@@ -46,23 +96,23 @@
   /* chunky arcade button with a hard offset shadow instead of a soft one */
   .btn {
     @apply inline-flex items-center gap-2 border-2 border-rule bg-surface px-5 py-3 text-sm font-bold uppercase tracking-widest text-fg transition-all;
-    box-shadow: 4px 4px 0 #2e2a46;
+    box-shadow: 4px 4px 0 rgb(var(--rule));
   }
   .btn:hover {
     @apply -translate-x-0.5 -translate-y-0.5 border-gold text-gold;
-    box-shadow: 6px 6px 0 #ffd23f33;
+    box-shadow: 6px 6px 0 rgb(var(--gold) / 0.2);
   }
   .btn:active {
     @apply translate-x-0.5 translate-y-0.5;
-    box-shadow: 2px 2px 0 #2e2a46;
+    box-shadow: 2px 2px 0 rgb(var(--rule));
   }
   .btn-primary {
     @apply border-gold bg-gold text-ink;
-    box-shadow: 4px 4px 0 #7a6414;
+    box-shadow: 4px 4px 0 rgb(var(--btn-shadow));
   }
   .btn-primary:hover {
     @apply border-gold bg-gold text-ink;
-    box-shadow: 6px 6px 0 #7a6414;
+    box-shadow: 6px 6px 0 rgb(var(--btn-shadow));
   }
 
   .panel {
@@ -106,10 +156,10 @@
 @keyframes halo {
   0%,
   100% {
-    box-shadow: 0 0 0 0 #ffd23f66;
+    box-shadow: 0 0 0 0 rgb(var(--gold) / 0.4);
   }
   50% {
-    box-shadow: 0 0 0 8px #ffd23f00;
+    box-shadow: 0 0 0 8px rgb(var(--gold) / 0);
   }
 }
 .halo {
@@ -127,10 +177,858 @@
   opacity: 1;
 }
 
+/* ─── 3D SCENE ──────────────────────────────────────────────────────────────
+   Fixed canvas behind everything. The ::after veil keeps loose text legible
+   over the road — raise its alpha if copy is hard to read, lower it to show
+   more of the scene. Solid .panel cards are readable either way. */
+.scene {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+}
+
+.scene canvas {
+  display: block;
+}
+
+/* content rides above the scene */
+main {
+  position: relative;
+  z-index: 10;
+}
+
+/* ─── ROADSIDE BOARDS ──────────────────────────────────────────────────────
+   These live inside drei's <Html transform>, projected onto a board standing
+   in the 3D world. That means live DOM — real links, a real form, real text
+   for screen readers — rather than a texture. Self-contained styles, because
+   the face is transformed out of normal page layout. */
+.board {
+  position: relative;
+  /* landscape, like an actual hoarding — portrait read as stretched */
+  width: 880px;
+}
+
+.board-face {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  /* Fixed. Pages carry different amounts of content, and a face that resizes
+     under them makes the board grow and shrink in 3D as you click through. */
+  height: 560px;
+  border: 8px solid rgb(var(--frame));
+  background: rgb(var(--face));
+  padding: 26px 24px;
+  color: rgb(var(--fg));
+  box-shadow: inset 0 0 0 2px rgb(var(--cyan) / 0.22),
+    0 30px 60px rgba(0, 0, 0, 0.7);
+}
+
+/* light thrown down the face by the lamps: three pools plus a top-down wash */
+.board-face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+      170px 260px at 20% -8%,
+      rgb(var(--lamp) / calc(var(--lamp-glow) * 0.5)),
+      transparent 72%
+    ),
+    radial-gradient(
+      170px 260px at 50% -8%,
+      rgb(var(--lamp) / calc(var(--lamp-glow) * 0.5)),
+      transparent 72%
+    ),
+    radial-gradient(
+      170px 260px at 80% -8%,
+      rgb(var(--lamp) / calc(var(--lamp-glow) * 0.5)),
+      transparent 72%
+    ),
+    linear-gradient(180deg, rgb(var(--lamp) / calc(var(--lamp-glow) * 0.25)) 0%, transparent 46%);
+}
+
+/* halo bleeding off the board into the night */
+.board-glow {
+  position: absolute;
+  inset: -28px -34px 40%;
+  pointer-events: none;
+  background: radial-gradient(
+    60% 70% at 50% 0%,
+    rgb(var(--lamp) / calc(var(--lamp-glow) * 0.4)),
+    transparent 70%
+  );
+  filter: blur(14px);
+}
+
+/* focus mode: click the face to pull the camera in, then an explicit way out */
+.board-wrap {
+  position: relative;
+  cursor: pointer;
+}
+.board-wrap.is-focused {
+  cursor: default;
+}
+
+.board-hint {
+  /* below the face, not above it — the top of the board leaves the frame on a
+     close approach, and the affordance went with it */
+  position: absolute;
+  top: calc(100% + 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.board-hint {
+  color: rgb(var(--gold));
+  opacity: 0.75;
+}
+.board-wrap:hover .board-hint {
+  opacity: 1;
+}
+
+.focus-bar {
+  position: fixed;
+  top: 5.5rem;
+  right: 1.75rem;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.focus-bar button {
+  border: 2px solid rgb(var(--gold));
+  background: rgb(var(--gold));
+  color: rgb(var(--ink));
+  padding: 10px 18px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.5);
+}
+.focus-bar button:hover {
+  background: rgb(var(--ink));
+  color: rgb(var(--gold));
+}
+.focus-bar span {
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: rgb(var(--dim));
+}
+
+/* Board opacity is written per frame in Billboard.jsx, keyed to distance —
+   there is no entry animation or leaving class to keep in sync. */
+/* focus mode: click the face to pull the camera in, then an explicit way out */
+.board-wrap {
+  position: relative;
+  cursor: pointer;
+}
+.board-wrap.is-focused {
+  cursor: default;
+}
+
+.board-hint {
+  /* below the face, not above it — the top of the board leaves the frame on a
+     close approach, and the affordance went with it */
+  position: absolute;
+  top: calc(100% + 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.board-hint {
+  color: rgb(var(--gold));
+  opacity: 0.75;
+}
+.board-wrap:hover .board-hint {
+  opacity: 1;
+}
+
+.focus-bar {
+  position: fixed;
+  top: 5.5rem;
+  right: 1.75rem;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.focus-bar button {
+  border: 2px solid rgb(var(--gold));
+  background: rgb(var(--gold));
+  color: rgb(var(--ink));
+  padding: 10px 18px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.5);
+}
+.focus-bar button:hover {
+  background: rgb(var(--ink));
+  color: rgb(var(--gold));
+}
+.focus-bar span {
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: rgb(var(--dim));
+}
+
+/* Board opacity is written to .board-wrap every frame in Billboard.jsx, keyed
+   to how far past its anchor you are. No keyframes, no leaving class: timing a
+   fade against mount/unmount thrashed and snapped straight to 0. */
+
+.board-lamps {
+  position: absolute;
+  bottom: 100%;
+  left: 14%;
+  right: 14%;
+  display: flex;
+  justify-content: space-between;
+}
+.board-lamps span {
+  position: relative;
+  width: 40px;
+  height: 12px;
+  border-radius: 5px 5px 0 0;
+  background: linear-gradient(180deg, rgb(var(--frame)) 0%, rgb(var(--frame)) 100%);
+  box-shadow: 0 8px 26px 4px rgb(var(--lamp) / 0.4);
+}
+/* the bulb itself, firing down at the face */
+.board-lamps span::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  right: 7px;
+  bottom: 1px;
+  height: 3px;
+  background: rgb(var(--lamp));
+  box-shadow: 0 0 12px 4px rgb(var(--lamp) / calc(var(--lamp-glow) * 2));
+}
+.board-lamps span::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 3px;
+  height: 8px;
+  margin-left: -1.5px;
+  background: rgb(var(--frame));
+}
+
+.board-head {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.board-cp {
+  border: 2px solid rgb(var(--gold));
+  color: rgb(var(--gold));
+  font-family: "Bungee", sans-serif;
+  font-size: 11px;
+  padding: 3px 7px;
+}
+.board-head h2 {
+  font-family: "Bungee", sans-serif;
+  text-transform: uppercase;
+  font-size: 20px;
+}
+.board-note {
+  margin-left: auto;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgb(var(--dim));
+}
+
+.board-body {
+  flex: 1;
+  min-height: 0; /* without this a flex child refuses to shrink and scroll */
+  overflow-y: auto;
+  padding-right: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--rule)) transparent;
+}
+.board-body::-webkit-scrollbar {
+  width: 6px;
+}
+.board-body::-webkit-scrollbar-thumb {
+  background: rgb(var(--rule));
+}
+.board-title {
+  font-family: "Bungee", sans-serif;
+  text-transform: uppercase;
+  font-size: 22px;
+  margin: 10px 0 4px;
+  line-height: 1.15;
+}
+.board-sub {
+  font-size: 13px;
+  color: rgb(var(--dim));
+  margin-bottom: 14px;
+}
+.board-copy {
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: rgb(var(--dim));
+}
+.board-copy-lg {
+  font-size: 16px;
+}
+
+.board-dl {
+  display: grid;
+  grid-template-columns: 82px 1fr;
+  gap: 11px 16px;
+  margin-top: 6px;
+  padding-top: 16px;
+  border-top: 2px solid rgb(var(--rule));
+}
+.board-dl dt {
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgb(var(--dim));
+}
+.board-dl dd {
+  font-size: 13px;
+}
+
+.stars {
+  color: rgb(var(--coral));
+  letter-spacing: 0.25em;
+}
+.stars i {
+  color: rgb(var(--rule));
+  font-style: normal;
+}
+.strong {
+  color: rgb(var(--fg));
+  font-weight: 600;
+  line-height: 1.5;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chips span {
+  border: 1px solid rgb(var(--rule));
+  background: rgb(var(--ink));
+  padding: 3px 8px;
+  font-size: 11px;
+  color: rgb(var(--dim));
+}
+
+.row-between {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+.tag-gold,
+.t-gold {
+  color: rgb(var(--gold));
+}
+.t-cyan {
+  color: rgb(var(--cyan));
+}
+.t-dim {
+  color: rgb(var(--dim));
+}
+.t-coral {
+  color: rgb(var(--coral));
+}
+.dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.d-gold {
+  background: rgb(var(--gold));
+}
+.d-cyan {
+  background: rgb(var(--cyan));
+}
+.d-dim {
+  background: rgb(var(--rule));
+}
+
+.board-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.board-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 2px solid rgb(var(--rule));
+}
+.board-list li {
+  display: flex;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.board-list i {
+  color: rgb(var(--coral));
+  font-style: normal;
+}
+
+.meters {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+.meter {
+  display: flex;
+  gap: 3px;
+  margin-top: 6px;
+}
+.meter span {
+  flex: 1;
+  height: 12px;
+}
+.s-cyan {
+  background: rgb(var(--cyan));
+}
+.s-coral {
+  background: rgb(var(--coral));
+}
+.s-gold {
+  background: rgb(var(--gold));
+}
+.s-off {
+  background: rgb(var(--rule));
+}
+
+.board-pager {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 2px solid rgb(var(--rule));
+}
+.board-pager button {
+  border: 2px solid rgb(var(--rule));
+  background: rgb(var(--surface));
+  color: rgb(var(--fg));
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.board-pager button:hover {
+  border-color: rgb(var(--gold));
+  color: rgb(var(--gold));
+}
+.board-pager span {
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  color: rgb(var(--dim));
+}
+
+.board-form {
+  display: grid;
+  gap: 6px;
+}
+.board-form label {
+  margin-top: 6px;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgb(var(--dim));
+}
+.board-form input,
+.board-form textarea {
+  width: 100%;
+  border: 2px solid rgb(var(--rule));
+  background: rgb(var(--ink));
+  color: rgb(var(--fg));
+  padding: 9px 10px;
+  font: inherit;
+  font-size: 13px;
+  resize: none;
+}
+.board-form input:focus,
+.board-form textarea:focus {
+  outline: none;
+  border-color: rgb(var(--gold));
+}
+.board-form .btn {
+  margin-top: 14px;
+  justify-content: center;
+}
+.form-status {
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.link {
+  color: rgb(var(--fg));
+  text-decoration: underline;
+  text-decoration-color: rgb(var(--gold));
+  text-underline-offset: 3px;
+}
+
+/* ─── PAGE SHELL ───────────────────────────────────────────────────────────
+   Driving: spacers give the scroll its length and the nav its anchors, while
+   the content stands on boards in the scene.
+   Flat: the same components stacked, for reduced motion or no WebGL. */
+.spacer {
+  height: 500vh;
+}
+
+/* While driving, <main> is just scroll length sitting at z-index 10 over the
+   canvas — its own box swallows every click meant for a board. Turn it off and
+   hand pointer events back to the hero, which is the only thing in it. */
+.driving {
+  pointer-events: none;
+}
+.driving #top {
+  pointer-events: auto;
+}
+
+.flat-section {
+  padding: 4.5rem 1.25rem;
+}
+.flat .board {
+  width: 100%;
+  max-width: 620px;
+  margin: 0 auto;
+}
+.flat .board-face {
+  height: auto;
+}
+.flat .board-body {
+  overflow: visible;
+}
+
+/* keep the hero legible over the road without veiling the boards */
+.driving #top::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    90deg,
+    rgb(var(--ink) / 0.92) 0%,
+    rgb(var(--ink) / 0.4) 34%,
+    rgb(var(--ink) / 0.4) 66%,
+    rgb(var(--ink) / 0.92) 100%
+  );
+}
+
+/* ─── FLOATING CHROME ───────────────────────────────────────────────────────
+   The header is transparent and click-through. These two clusters are the
+   only solid things in it, each sitting on its own blur so it stays legible
+   over a bright sky or a dark road without drawing a bar across the page. */
+.brand-mark {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgb(var(--ink) / 0.32);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+}
+
+.chrome-cluster {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: rgb(var(--ink) / 0.32);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+}
+
+/* the switch reads as a switch without a hard outline around it */
+.chrome-cluster .sky {
+  border-color: rgb(var(--fg) / 0.14);
+}
+
+/* ─── TIME-OF-DAY SWITCH ────────────────────────────────────────────────────
+   A pocket of sky: the knob is the sun or the moon, stars fade, a cloud
+   drifts in. Not tied to the theme variables on purpose — this control shows
+   BOTH times of day, so it keeps its own fixed colours. */
+.sky {
+  position: relative;
+  width: 68px;
+  height: 32px;
+  flex-shrink: 0;
+  border: 2px solid rgb(var(--rule));
+  border-radius: 999px;
+  background: linear-gradient(160deg, #1b1b3d 0%, #2f2a5c 100%);
+  cursor: pointer;
+  overflow: hidden;
+  transition: background 0.55s ease, border-color 0.35s ease;
+}
+.sky.is-day {
+  background: linear-gradient(160deg, #7fc4ee 0%, #cfe9fb 100%);
+}
+
+/* the sun / moon */
+.sky-body {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #e8ecff;
+  box-shadow: inset -5px -2px 0 0 #b9c2e6, 0 0 10px 2px rgba(220, 228, 255, 0.5);
+  transition: transform 0.55s cubic-bezier(0.5, 1.6, 0.4, 1), background 0.55s ease,
+    box-shadow 0.55s ease;
+}
+.sky.is-day .sky-body {
+  transform: translateX(36px);
+  background: #ffd23f;
+  box-shadow: inset 0 0 0 0 transparent, 0 0 12px 3px rgba(255, 196, 62, 0.75);
+}
+
+.sky-stars {
+  position: absolute;
+  inset: 0;
+  opacity: 1;
+  transition: opacity 0.4s ease;
+}
+.sky.is-day .sky-stars {
+  opacity: 0;
+}
+.sky-stars i {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: #fff;
+}
+.sky-stars i:nth-child(1) {
+  top: 8px;
+  right: 10px;
+}
+.sky-stars i:nth-child(2) {
+  top: 17px;
+  right: 18px;
+  opacity: 0.7;
+}
+.sky-stars i:nth-child(3) {
+  top: 22px;
+  right: 8px;
+  opacity: 0.55;
+}
+.sky-stars i:nth-child(4) {
+  top: 6px;
+  right: 24px;
+  opacity: 0.5;
+}
+
+.sky-cloud {
+  position: absolute;
+  left: 9px;
+  bottom: 5px;
+  width: 20px;
+  height: 7px;
+  border-radius: 999px;
+  background: #ffffff;
+  opacity: 0;
+  transform: translateX(-14px);
+  transition: opacity 0.45s ease 0.1s, transform 0.55s ease 0.1s;
+}
+.sky-cloud::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: -4px;
+  width: 10px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ffffff;
+}
+.sky.is-day .sky-cloud {
+  opacity: 0.9;
+  transform: translateX(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sky,
+  .sky-body,
+  .sky-stars,
+  .sky-cloud {
+    transition: none;
+  }
+}
+
+/* ─── HUD ──────────────────────────────────────────────────────────────── */
+.hud {
+  position: fixed;
+  left: 1rem;
+  bottom: 1rem;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.55rem 0.85rem;
+  border: 2px solid rgb(var(--rule));
+  background: rgb(var(--ink) / 0.85);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+
+.hud-dial {
+  width: 78px;
+  height: 48px;
+}
+
+.hud-value {
+  font-family: "Bungee", system-ui, sans-serif;
+  font-size: 1.15rem;
+  line-height: 1;
+  color: rgb(var(--fg));
+}
+
+.hud-unit {
+  margin-left: 0.3rem;
+  font-size: 0.6rem;
+  letter-spacing: 0.12em;
+  color: rgb(var(--dim));
+}
+
+.hud-meta {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 0.3rem;
+  font-size: 0.6rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgb(var(--dim));
+}
+
+/* ─── TRACK MAP ────────────────────────────────────────────────────────── */
+.trackmap {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .trackmap {
+    display: block;
+    position: fixed;
+    right: 1.75rem;
+    top: 50%;
+    width: 2px;
+    height: 44vh;
+    z-index: 20;
+    transform: translateY(-50%);
+  }
+}
+
+.trackmap-line {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 2px;
+  height: 100%;
+  background: rgb(var(--rule));
+}
+
+.trackmap-line-filled {
+  height: 0;
+  background: rgb(var(--gold));
+}
+
+.trackmap-dot {
+  position: absolute;
+  left: 50%;
+  width: 11px;
+  height: 11px;
+  transform: translate(-50%, -50%);
+  border: 2px solid rgb(var(--rule));
+  border-radius: 50%;
+  background: rgb(var(--ink));
+  transition: border-color 0.2s, background-color 0.2s;
+}
+
+.trackmap-dot.is-passed {
+  border-color: rgb(var(--gold));
+  background: rgb(var(--gold));
+}
+
+.trackmap-label {
+  position: absolute;
+  right: 20px;
+  top: 50%;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  font-size: 0.6rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: rgb(var(--dim));
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.trackmap-dot:hover .trackmap-label,
+.trackmap-dot:focus-visible .trackmap-label {
+  opacity: 1;
+  color: rgb(var(--gold));
+}
+
+.trackmap-car {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 0.7rem;
+  color: rgb(var(--gold));
+  text-shadow: 0 0 8px rgb(var(--gold));
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
+  /* the 3D scene is skipped in App.js under reduced motion — nothing to hide */
   .rise,
   .pop,
   .halo {

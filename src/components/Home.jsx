@@ -4,9 +4,9 @@ import { player, intro } from "../data";
 import { blip } from "../sfx";
 
 const card = [
-  ["CLASS", player.klass],
+  ["ROLE", player.role],
   ["STACK", player.stack],
-  ["REGION", player.location],
+  ["LOCATION", player.location],
   ["STATUS", player.status],
 ];
 
@@ -22,14 +22,14 @@ const Home = () => (
       style={{ background: "radial-gradient(circle,#FFD23F,transparent 70%)" }}
     />
 
-    <div className="shell relative grid items-center gap-12 lg:grid-cols-[1.3fr_1fr]">
-      <div>
+    <div className="shell relative grid items-center gap-12 lg:max-w-none lg:grid-cols-[30vw_1fr_30vw] lg:px-[clamp(1rem,3vw,3.5rem)]">
+      <div className="lg:col-start-1">
         <p
           className="rise flex items-center gap-2 text-xs font-bold uppercase tracking-[0.3em] text-gold"
           style={{ animationDelay: "0ms" }}
         >
           <span className="h-2 w-2 bg-gold" />
-          Player 1
+          Available for work
         </p>
 
         <h1
@@ -62,7 +62,7 @@ const Home = () => (
             onClick={() => blip(760)}
             className="btn btn-primary"
           >
-            ▶ Press start
+            View projects
           </a>
           <a
             href={SaranshCV}
@@ -77,7 +77,7 @@ const Home = () => (
 
       {/* player card */}
       <dl
-        className="rise panel p-6"
+        className="rise panel p-6 lg:col-start-3"
         style={{ animationDelay: "350ms", boxShadow: "8px 8px 0 #2E2A46" }}
       >
         {card.map(([key, value], i) => (

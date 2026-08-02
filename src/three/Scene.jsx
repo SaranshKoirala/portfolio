@@ -1,0 +1,223 @@
+import React, { Suspense, useEffect, useRef, useState } from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { drive, subscribe } from "../driveState";
+import { zAt, xAt, TRACK_LEN } from "./constants";
+import {
+  BOARDS,
+  BOARD_LEAD,
+  BOARD_X,
+  BOARD_Y,
+  BOARD_TILT,
+  BOARD_AHEAD,
+  BOARD_BEHIND,
+} from "./boards";
+import { getFocus } from "../focusState";
+import { useTheme } from "../themeState";
+import { paletteFor } from "./palette";
+import Track from "./Track";
+import Car from "./Car";
+import Cones from "./Cones";
+import Billboard from "./Billboard";
+import Sky from "./Sky";
+import Stages from "../components/Stages";
+import Campaign from "../components/Campaign";
+import Education from "../components/Education";
+import Skills from "../components/Skills";
+import About from "../components/About";
+import Contact from "../components/Contact";
+
+const CONTENT = {
+  stages: <Stages />,
+  campaign: <Campaign />,
+  education: <Education />,
+  skills: <Skills />,
+  about: <About />,
+  contact: <Contact />,
+};
+
+// Boards stand where their scroll spacer sits, so a board is alongside you
+// exactly when its section is current. Measured, never guessed.
+const useCheckpoints = () => {
+  const [at, setAt] = useState({});
+
+  useEffect(() => {
+    const measure = () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const next = {};
+      BOARDS.forEach(({ id }) => {
+        const el = document.getElementById(id);
+        next[id] = el && max > 0 ? Math.min(el.offsetTop / max, 1) : 0;
+      });
+      setAt(next);
+    };
+
+    measure();
+    const settle = setTimeout(measure, 700); // fonts and layout
+    window.addEventListener("resize", measure);
+    return () => {
+      clearTimeout(settle);
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
+
+  return at;
+};
+
+// Chase camera. Lerped rather than pinned, so hard scroll flicks read as the
+// camera catching up rather than the whole world teleporting.
+// far enough that the board's full height fits the viewport, not just its width
+const FOCUS_DIST = 30;
+const FOCUS_RISE = 3;
+
+const CameraRig = ({ at }) => {
+  const { camera } = useThree();
+
+  useFrame((state, dt) => {
+    const ease = (cur, to, k) => cur + (to - cur) * Math.min(dt * k, 1);
+
+    // pulled in on a board: sit on its normal, square to the face
+    const id = getFocus();
+    const board = id && BOARDS.find((b) => b.id === id);
+    if (board && at[id] !== undefined) {
+      const bx = board.side * BOARD_X;
+      const bz = -at[id] * TRACK_LEN - BOARD_LEAD;
+      const nx = -board.side * Math.sin(BOARD_TILT);
+      const nz = Math.cos(BOARD_TILT);
+
+      camera.position.x = ease(camera.position.x, bx + nx * FOCUS_DIST, 3.2);
+      // translate camera and target together by the same amount: the board
+      // drops clear of the fixed nav without the face tilting off square
+      camera.position.y = ease(camera.position.y, BOARD_Y + FOCUS_RISE, 3.2);
+      camera.position.z = ease(camera.position.z, bz + nz * FOCUS_DIST, 3.2);
+      camera.lookAt(bx, BOARD_Y + FOCUS_RISE, bz);
+      camera.fov = ease(camera.fov, 46, 3);
+      camera.updateProjectionMatrix();
+      return;
+    }
+
+    const throttle = drive.speed / 240;
+    const t = state.clock.elapsedTime;
+    const x = xAt(drive.progress);
+    const z = zAt(drive.progress);
+    const shake = throttle * 0.07;
+
+    camera.position.x = ease(
+      camera.position.x,
+      x * 0.55 + Math.sin(t * 30) * shake,
+      6
+    );
+    camera.position.y = ease(
+      camera.position.y,
+      7 + Math.cos(t * 26) * shake,
+      6
+    );
+    camera.position.z = ease(camera.position.z, z + 19, 7);
+
+    // look well down the road, not at the car — keeps the car small and low
+    // in frame instead of blocking the centre where the boards stand
+    camera.lookAt(x * 0.5, 0.4, z - 30);
+
+    // speed pulls the FOV wide — cheap, and it does most of the work
+    camera.fov = ease(camera.fov, 55 + throttle * 13, 3);
+    camera.updateProjectionMatrix();
+  });
+
+  return null;
+};
+
+// A board is only mounted while you're near it: visible from a way back as you
+// approach, gone shortly after you pass. Keeps five boards' worth of DOM off
+// the page, and means they arrive out of the dark instead of hanging there
+// from the first frame.
+
+// Mount a little wider than the fade band so a board is always already at
+// opacity 0 by the time it appears or disappears.
+const Boards = ({ at, pal }) => {
+  const [near, setNear] = useState({});
+
+  useEffect(
+    () =>
+      subscribe((d) => {
+        setNear((prev) => {
+          const next = {};
+          let changed = false;
+          BOARDS.forEach(({ id }) => {
+            const a = at[id];
+            const on =
+              getFocus() === id ||
+              (a !== undefined &&
+                d.progress > a - BOARD_AHEAD - 0.02 &&
+                d.progress < a + BOARD_BEHIND + 0.02);
+            next[id] = on;
+            if (prev[id] !== on) changed = true;
+          });
+          return changed ? next : prev;
+        });
+      }),
+    [at]
+  );
+
+  return (
+    <>
+      {BOARDS.filter(({ id }) => near[id]).map(({ id, side }) => (
+        <Billboard
+          key={id}
+          id={id}
+          at={-(at[id] ?? 0) * TRACK_LEN - BOARD_LEAD}
+          anchor={at[id] ?? 0}
+          side={side}
+          pal={pal}
+        >
+          {CONTENT[id]}
+        </Billboard>
+      ))}
+    </>
+  );
+};
+
+const Scene = () => {
+  const at = useCheckpoints();
+  const theme = useTheme();
+  const pal = paletteFor(theme);
+
+  return (
+    <div className="scene">
+    <Canvas
+      dpr={[1, 1.5]}
+      gl={{ antialias: true, powerPreference: "high-performance" }}
+      camera={{ fov: 55, near: 0.1, far: 460, position: [0, 7, 19] }}
+    >
+      <color attach="background" args={[pal.sky]} />
+      <fog attach="fog" args={pal.fog} />
+
+      {/* night: cool moonlight and headlights do the work. day: a warm low
+          sun and enough fill that nothing needs its lamps on. */}
+      <ambientLight intensity={pal.ambient.intensity} color={pal.ambient.color} />
+      <directionalLight
+        position={pal.key.position}
+        intensity={pal.key.intensity}
+        color={pal.key.color}
+      />
+      {/* sky-vs-ground bounce: without it every roadside object at night is a
+          flat black silhouette, however bright the headlights are */}
+      <hemisphereLight
+        args={[pal.hemi.sky, pal.hemi.ground, pal.hemi.intensity]}
+      />
+
+      {/* moon and stars, or sun and drifting cloud */}
+      <Sky night={theme === "night"} />
+
+      <Suspense fallback={null}>
+        <Track pal={pal} />
+        <Car pal={pal} />
+        <Cones />
+        <Boards at={at} pal={pal} />
+      </Suspense>
+
+      <CameraRig at={at} />
+      </Canvas>
+    </div>
+  );
+};
+
+export default Scene;
