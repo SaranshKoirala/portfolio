@@ -1,75 +1,89 @@
 import React, { useState } from "react";
-import { FaBars, FaTimes } from "react-icons/fa";
-import { Link } from "react-scroll";
+import { FaBars, FaTimes, FaVolumeUp, FaVolumeMute } from "react-icons/fa";
+import { blip, isSfxOn, toggleSfx } from "../sfx";
+
+const links = [
+  ["stages", "Stages"],
+  ["campaign", "Campaign"],
+  ["skills", "Skills"],
+  ["about", "About"],
+  ["contact", "Contact"],
+];
 
 const NavBar = () => {
-  const [nav, setNav] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [sfx, setSfx] = useState(isSfxOn());
 
-  const links = [
-    {
-      id: 1,
-      link: "home",
-    },
-    {
-      id: 2,
-      link: "about",
-    },
-    {
-      id: 3,
-      link: "skills",
-    },
-    {
-      id: 4,
-      link: "contact",
-    },
-  ];
+  const handleSfx = () => {
+    const next = toggleSfx();
+    setSfx(next);
+    if (next) blip(880); // confirm it works the moment it's switched on
+  };
 
   return (
-    <div className="flex justify-between items-center w-full h-20 px-4 text-white bg-black fixed nav">
-      <div>
-        <h1 className="text-5xl font-signature ml-2">Saransh Koirala</h1>
-      </div>
+    <header className="fixed inset-x-0 top-0 z-30 h-[4.5rem] border-b-2 border-rule bg-ink/95 backdrop-blur">
+      <nav className="shell flex h-full items-center justify-between gap-4">
+        <a href="#top" className="font-display text-sm text-fg md:text-base">
+          SARANSH<span className="text-gold">.</span>
+        </a>
 
-      <ul className="hidden md:flex">
-        {links.map(({ id, link }) => (
-          <li
-            key={id}
-            className="nav-links px-4 cursor-pointer capitalize font-medium text-gray-500 hover:scale-105 hover:text-white duration-200 link-underline"
-          >
-            <Link to={link} smooth duration={500}>
-              {link}
-            </Link>
-          </li>
-        ))}
-      </ul>
-
-      <div
-        onClick={() => setNav(!nav)}
-        className="cursor-pointer pr-4 z-10 text-gray-500 md:hidden"
-      >
-        {nav ? <FaTimes size={30} /> : <FaBars size={30} />}
-      </div>
-
-      {nav && (
-        <ul className="flex flex-col justify-center items-center absolute top-0 left-0 w-full h-screen bg-gradient-to-b from-black to-gray-800 text-gray-500">
-          {links.map(({ id, link }) => (
-            <li
-              key={id}
-              className="px-4 cursor-pointer capitalize py-6 text-4xl"
-            >
-              <Link
-                onClick={() => setNav(!nav)}
-                to={link}
-                smooth
-                duration={500}
+        <ul className="hidden items-center gap-7 text-sm font-semibold uppercase tracking-wider lg:flex">
+          {links.map(([id, label]) => (
+            <li key={id}>
+              <a
+                href={`#${id}`}
+                onMouseEnter={() => blip(660)}
+                className="text-dim transition-colors hover:text-gold"
               >
-                {link}
-              </Link>
+                {label}
+              </a>
+            </li>
+          ))}
+        </ul>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={handleSfx}
+            aria-pressed={sfx}
+            aria-label={sfx ? "Turn sound off" : "Turn sound on"}
+            className={`border-2 p-2 transition-colors ${
+              sfx
+                ? "border-gold text-gold"
+                : "border-rule text-dim hover:text-fg"
+            }`}
+          >
+            {sfx ? <FaVolumeUp size={14} /> : <FaVolumeMute size={14} />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setOpen(!open)}
+            aria-expanded={open}
+            aria-label={open ? "Close menu" : "Open menu"}
+            className="border-2 border-rule p-2 text-dim lg:hidden"
+          >
+            {open ? <FaTimes size={14} /> : <FaBars size={14} />}
+          </button>
+        </div>
+      </nav>
+
+      {open && (
+        <ul className="border-b-2 border-rule bg-ink px-5 py-4 text-lg font-semibold uppercase lg:hidden">
+          {links.map(([id, label]) => (
+            <li key={id}>
+              <a
+                href={`#${id}`}
+                onClick={() => setOpen(false)}
+                className="block py-2.5 text-dim"
+              >
+                {label}
+              </a>
             </li>
           ))}
         </ul>
       )}
-    </div>
+    </header>
   );
 };
 

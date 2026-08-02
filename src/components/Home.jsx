@@ -1,52 +1,99 @@
 import React from "react";
-import HeroImage from "../assets/heroImage.png";
-import SaranshResume from "../assets/SaranshResume.pdf";
 import SaranshCV from "../assets/CV.pdf";
+import { player, intro } from "../data";
+import { blip } from "../sfx";
 
-const Home = () => {
-  return (
+const card = [
+  ["CLASS", player.klass],
+  ["STACK", player.stack],
+  ["REGION", player.location],
+  ["STATUS", player.status],
+];
+
+const Home = () => (
+  <section
+    id="top"
+    className="relative flex min-h-screen items-center overflow-hidden pt-28 pb-16"
+  >
+    {/* single ambient glow, sitting behind everything */}
     <div
-      name="home"
-      className="h-screen w-full bg-gradient-to-b from-black  to-gray-800 "
-    >
-      <div className="max-w-screen-lg mx-auto flex flex-col items-center justify-center h-full px-4 md:flex-row">
-        <div className="small-screen hidden">
-          <img
-            src={HeroImage}
-            alt="profile"
-            className="rounded-2xl mx-auto w-2/3 md:w-full"
-          />
-        </div>
-        <div className="flex flex-col justify-center h-full">
-          <h2 className="text-4xl sm:text-7xl font-bold text-white">
-            I'm a Mern Stack Developer
-          </h2>
-          <p className="text-gray-500 py-4 max-w-md">
-            Passionate about building robust web applications using Node.js and
-            React. Actively seeking internships to gain practical experience and
-            further enhance skills.
-          </p>
+      aria-hidden="true"
+      className="pointer-events-none absolute -top-40 left-1/2 h-[36rem] w-[36rem] -translate-x-1/2 rounded-full opacity-20 blur-[120px]"
+      style={{ background: "radial-gradient(circle,#FFD23F,transparent 70%)" }}
+    />
 
-          <div className="portfolio-btn">
-            <a
-              href={SaranshCV}
-              download="SaranshResume"
-              className="group text-white w-fit px-6 py-3 my-2 flex items-center rounded-md bg-gradient-to-r from-cyan-500 to-blue-500 cursor-pointer"
-            >
-              Resume
-            </a>
-          </div>
-        </div>
-        <div className="big-screen">
-          <img
-            src={HeroImage}
-            alt="profile"
-            className="rounded-2xl mx-auto w-2/3 md:w-full"
-          />
+    <div className="shell relative grid items-center gap-12 lg:grid-cols-[1.3fr_1fr]">
+      <div>
+        <p
+          className="rise flex items-center gap-2 text-xs font-bold uppercase tracking-[0.3em] text-gold"
+          style={{ animationDelay: "0ms" }}
+        >
+          <span className="h-2 w-2 bg-gold" />
+          Player 1
+        </p>
+
+        <h1
+          className="rise mt-5 font-display text-[clamp(1.9rem,7vw,4.25rem)] leading-[1.08] text-fg"
+          style={{ animationDelay: "70ms" }}
+        >
+          {player.name.toUpperCase()}
+        </h1>
+
+        <p
+          className="rise mt-6 max-w-[24ch] whitespace-pre-line text-[clamp(1.35rem,3.2vw,2rem)] font-bold leading-tight text-gold"
+          style={{ animationDelay: "140ms" }}
+        >
+          {intro.headline}
+        </p>
+
+        <p
+          className="rise mt-5 max-w-[52ch] text-lg leading-relaxed text-dim"
+          style={{ animationDelay: "210ms" }}
+        >
+          {intro.sub}
+        </p>
+
+        <div
+          className="rise mt-10 flex flex-wrap gap-4"
+          style={{ animationDelay: "280ms" }}
+        >
+          <a
+            href="#stages"
+            onClick={() => blip(760)}
+            className="btn btn-primary"
+          >
+            ▶ Press start
+          </a>
+          <a
+            href={SaranshCV}
+            download="Saransh-Koirala-Resume.pdf"
+            onClick={() => blip(520)}
+            className="btn"
+          >
+            Résumé ↓
+          </a>
         </div>
       </div>
+
+      {/* player card */}
+      <dl
+        className="rise panel p-6"
+        style={{ animationDelay: "350ms", boxShadow: "8px 8px 0 #2E2A46" }}
+      >
+        {card.map(([key, value], i) => (
+          <div
+            key={key}
+            className={`flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-3 ${
+              i ? "border-t border-rule" : ""
+            }`}
+          >
+            <dt className="label">{key}</dt>
+            <dd className="text-right font-semibold text-fg">{value}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
-  );
-};
+  </section>
+);
 
 export default Home;

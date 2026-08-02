@@ -1,6 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Raleway:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap");
-
-@import url("https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Bungee&family=Chakra+Petch:wght@400;500;600;700&display=swap");
 
 @tailwind base;
 @tailwind components;
@@ -8,111 +6,144 @@
 
 @layer base {
   html {
-    font-family: "Raleway", sans-serif;
+    scroll-behavior: smooth;
+    background-color: #12101b;
+  }
+
+  body {
+    @apply bg-ink font-sans text-fg antialiased;
+    /* faint scanline wash — the only ambient texture on the page */
+    background-image: repeating-linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.014) 0px,
+      rgba(255, 255, 255, 0.014) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+  }
+
+  /* fixed nav is 4.5rem tall — keep anchored sections clear of it */
+  section {
+    scroll-margin-top: 5.5rem;
+  }
+
+  :focus-visible {
+    outline: 3px solid #ffd23f;
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    background: #ffd23f;
+    color: #12101b;
   }
 }
 
-#root {
-  background: linear-gradient(black 25%, rgb(31, 41, 54) 58%, black 15%);
-  min-height: 100vh;
+@layer components {
+  .shell {
+    @apply mx-auto w-full max-w-6xl px-5 md:px-8;
+  }
+
+  /* chunky arcade button with a hard offset shadow instead of a soft one */
+  .btn {
+    @apply inline-flex items-center gap-2 border-2 border-rule bg-surface px-5 py-3 text-sm font-bold uppercase tracking-widest text-fg transition-all;
+    box-shadow: 4px 4px 0 #2e2a46;
+  }
+  .btn:hover {
+    @apply -translate-x-0.5 -translate-y-0.5 border-gold text-gold;
+    box-shadow: 6px 6px 0 #ffd23f33;
+  }
+  .btn:active {
+    @apply translate-x-0.5 translate-y-0.5;
+    box-shadow: 2px 2px 0 #2e2a46;
+  }
+  .btn-primary {
+    @apply border-gold bg-gold text-ink;
+    box-shadow: 4px 4px 0 #7a6414;
+  }
+  .btn-primary:hover {
+    @apply border-gold bg-gold text-ink;
+    box-shadow: 6px 6px 0 #7a6414;
+  }
+
+  .panel {
+    @apply border-2 border-rule bg-surface;
+  }
+
+  .label {
+    @apply text-xs font-bold uppercase tracking-[0.2em] text-dim;
+  }
 }
 
-body {
-  background: rgb(31, 41, 55);
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rise {
+  animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
-.nav {
-  z-index: 10;
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.pop {
+  animation: pop 0.28s cubic-bezier(0.2, 0.9, 0.3, 1) both;
 }
 
-.link-underline {
-  border-bottom-width: 0;
-  background-image: linear-gradient(transparent, transparent),
-    linear-gradient(#fff, #fff);
-  background-size: 0 3px;
-  background-position: 0 100%;
-  background-repeat: no-repeat;
-  transition: background-size 0.5s ease-in-out;
+/* current stage node pulse */
+@keyframes halo {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 #ffd23f66;
+  }
+  50% {
+    box-shadow: 0 0 0 8px #ffd23f00;
+  }
+}
+.halo {
+  animation: halo 2s ease-out infinite;
 }
 
-.link-underline-black {
-  /* background-image: linear-gradient(transparent, transparent), linear-gradient(#F2C, rgb(60, 34, 255)) */
-  background-image: linear-gradient(transparent, transparent),
-    linear-gradient(#000, #fff);
+/* meter segments fill left to right once the section is on screen */
+.seg {
+  transform: scaleY(0.35);
+  opacity: 0;
+  transition: transform 0.3s ease, opacity 0.3s ease;
+}
+.seg-on {
+  transform: scaleY(1);
+  opacity: 1;
 }
 
-.link-underline:hover {
-  background-size: 100% 3px;
-  background-position: 0 100%;
-  line-height: 1.2;
-}
-
-.portfolio,
-.contact {
-  margin-top: 8%;
-}
-
-.experience {
-  margin-top: 12%;
-}
-
-
-.nav-links {
-  text-underline-offset: 1rem;
-}
-
-
-@media screen and (max-width: 900px) {
-
-  #root {
-    background: linear-gradient(rgb(31, 41, 55) 20%, black 20%, rgb(31, 41, 55) 65%, black 25%);
-    min-height: 100vh;
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
   }
-
-  .about,
-  .contact,
-  .portfolio,
-  .experience,
-  .home {
-    text-align: center;
-    height: 100%;
+  .rise,
+  .pop,
+  .halo {
+    animation: none;
   }
-
-  .about,
-  .portfolio,
-  .experience {
-    margin-top: 10%;
+  .seg {
+    transform: none;
+    opacity: 1;
+    transition: none;
   }
-
-  .home img {
-    margin-top: 25%;
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
   }
-
-  .small-screen {
-    display: block;
-  }
-
-  .big-screen {
-    display: none;
-  }
-
-  .gap-8 {
-    gap: 4rem;
-  }
-
-  .home h2 {
-    font-size: 2.7rem;
-    line-height: 3rem;
-    margin-top: 7%;
-  }
-
-  .portfolio-btn {
-    margin: auto;
-  }
-
-  .px-12 {
-    padding-left: 1rem;
-    padding-right: 1rem;
-  }
-
 }
