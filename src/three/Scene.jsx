@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useRef, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { drive, subscribe } from "../driveState";
 import { zAt, xAt, TRACK_LEN } from "./constants";
