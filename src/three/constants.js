@@ -7,5 +7,5 @@ export const ROAD_W = 13;
 // Where the car sits for a given scroll progress (0–1).
 export const zAt = (progress) => -progress * TRACK_LEN;
 
-// Lateral sway — the car drifts across the lane instead of running a rail.
-export const xAt = (progress) => Math.sin(progress * 14) * 1.7;
+// Lateral position is no longer scripted — it comes from drive.x, steered with
+// the left/right keys. A sine sway on top would fight the player's input.

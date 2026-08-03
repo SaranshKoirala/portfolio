@@ -1,7 +1,7 @@
 import React, { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { drive } from "../driveState";
-import { ROAD_W, zAt, xAt } from "./constants";
+import { ROAD_W, zAt } from "./constants";
 
 const COUNT = 26;
 // ring length (COUNT * SPACING) must exceed the furthest fog plane — 300 in
@@ -53,7 +53,7 @@ const Cones = () => {
     // clamp: a backgrounded tab returns a huge delta and blows up the integration
     const dt = Math.min(delta, 0.05);
 
-    const carX = xAt(drive.progress);
+    const carX = drive.x;
     const carZ = zAt(drive.progress);
     // sweep between frames so an anchor-link jump still knocks cones down
     // a scroll wrap teleports the car; sweeping that gap would knock over

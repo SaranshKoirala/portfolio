@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { DoubleSide } from "three";
 import { drive } from "../driveState";
-import { zAt, xAt } from "./constants";
+import { zAt } from "./constants";
 
 const WHEELS = [
   [-0.98, -1.4],
@@ -17,6 +17,7 @@ const Car = ({ pal }) => {
   const body = useRef();
   const visual = useRef();
   const wheels = useRef([]);
+  const steered = useRef([]);
   const bounce = useRef(0);
   const beam = useRef();
   const beamTarget = useRef();
@@ -33,23 +34,38 @@ const Car = ({ pal }) => {
   useFrame((state, dt) => {
     const t = state.clock.elapsedTime;
     const throttle = drive.speed / 240;
-    const x = xAt(drive.progress);
+    const x = drive.x;
 
-    body.current?.position.set(x, 0.55, zAt(drive.progress));
+    if (body.current) {
+      body.current.position.set(x, 0.55, zAt(drive.progress));
+      // Negated: in three, a POSITIVE rotation about Y swings the forward
+      // vector (0,0,-1) toward -X, i.e. left. heading is positive for a right
+      // turn, so using it directly pointed the car away from where it was
+      // actually travelling — which is what read as a wobble.
+      body.current.rotation.y = -drive.heading;
+    }
 
     if (visual.current) {
       // suspension chatter, scaled by speed and eased so it settles
       const target = Math.sin(t * 22) * throttle * 0.07;
       bounce.current += (target - bounce.current) * Math.min(dt * 14, 1);
       visual.current.position.y = bounce.current;
-      // roll into the sway, pitch back under acceleration
-      visual.current.rotation.z = -Math.cos(drive.progress * 14) * 0.09 * throttle;
+      // A slight lean into the turn, pitch back under acceleration. Kept small
+      // — at 0.11 the roll was the loudest part of a turn. Yaw lives on the
+      // body group; doubling it here would twist the car off its own line.
+      visual.current.rotation.z = drive.steer * 0.05;
       visual.current.rotation.x = -throttle * 0.035;
     }
 
     const spin = throttle * dt * 26;
     wheels.current.forEach((w) => {
       if (w) w.rotation.y -= spin;
+    });
+
+    // front wheels point where you're steering
+    const angle = -drive.steer * 0.45; // same sign convention as the body
+    steered.current.forEach((g) => {
+      if (g) g.rotation.y = angle;
     });
   });
 
@@ -221,17 +237,31 @@ const Car = ({ pal }) => {
           </>
         )}
 
-        {/* wheel axis is rotated by the group, so the mesh spins on its own Y */}
+        {/* Two nested groups on purpose: the outer one yaws for steering, the
+            inner lays the cylinder on its side. Putting both rotations on one
+            node composes them in the wrong order and the wheel ends up askew. */}
         {WHEELS.map(([wx, wz], i) => (
-          <group key={i} position={[wx, -0.26, wz]} rotation={[0, 0, Math.PI / 2]}>
-            <mesh ref={(el) => (wheels.current[i] = el)}>
-              <cylinderGeometry args={[0.44, 0.44, 0.32, 18]} />
-              <meshStandardMaterial color="#0B0910" roughness={0.95} />
-            </mesh>
-            <mesh position={[0, 0.17, 0]}>
-              <cylinderGeometry args={[0.22, 0.22, 0.04, 14]} />
-              <meshStandardMaterial color="#8A8798" metalness={0.9} roughness={0.3} />
-            </mesh>
+          <group
+            key={i}
+            position={[wx, -0.26, wz]}
+            ref={(el) => {
+              if (i < 2) steered.current[i] = el; // front axle only
+            }}
+          >
+            <group rotation={[0, 0, Math.PI / 2]}>
+              <mesh ref={(el) => (wheels.current[i] = el)}>
+                <cylinderGeometry args={[0.44, 0.44, 0.32, 18]} />
+                <meshStandardMaterial color="#0B0910" roughness={0.95} />
+              </mesh>
+              <mesh position={[0, 0.17, 0]}>
+                <cylinderGeometry args={[0.22, 0.22, 0.04, 14]} />
+                <meshStandardMaterial
+                  color="#8A8798"
+                  metalness={0.9}
+                  roughness={0.3}
+                />
+              </mesh>
+            </group>
           </group>
         ))}
       </group>

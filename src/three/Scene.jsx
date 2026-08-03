@@ -1,7 +1,7 @@
 import React, { Suspense, useEffect, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { drive, subscribe } from "../driveState";
-import { zAt, xAt, TRACK_LEN } from "./constants";
+import { zAt, TRACK_LEN } from "./constants";
 import {
   BOARDS,
   BOARD_LEAD,
@@ -97,7 +97,7 @@ const CameraRig = ({ at }) => {
 
     const throttle = drive.speed / 240;
     const t = state.clock.elapsedTime;
-    const x = xAt(drive.progress);
+    const x = drive.x;
     const z = zAt(drive.progress);
     const shake = throttle * 0.07;
 
@@ -111,14 +111,20 @@ const CameraRig = ({ at }) => {
       7 + Math.cos(t * 26) * shake,
       6
     );
-    camera.position.z = ease(camera.position.z, z + 19, 7);
+    // Rigid, not eased. An eased follow lags by roughly speed/k, so the gap to
+    // the car grew while accelerating and snapped shut when you let go — which
+    // is the zoom you could see. Lateral and vertical stay eased; only the
+    // distance down the road has to be constant.
+    camera.position.z = z + 19;
 
     // look well down the road, not at the car — keeps the car small and low
     // in frame instead of blocking the centre where the boards stand
     camera.lookAt(x * 0.5, 0.4, z - 30);
 
-    // speed pulls the FOV wide — cheap, and it does most of the work
-    camera.fov = ease(camera.fov, 55 + throttle * 13, 3);
+    // Fixed FOV. Widening it with speed read as the whole scene zooming out
+    // while driving. Still eased rather than assigned, so it returns smoothly
+    // from the 46 used in focus mode.
+    camera.fov = ease(camera.fov, 55, 3);
     camera.updateProjectionMatrix();
   });
 
