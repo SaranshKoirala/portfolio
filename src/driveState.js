@@ -1,4 +1,11 @@
 import { getFocus } from "./focusState";
+import {
+  hornDown,
+  hornUp,
+  setEngineSpeed,
+  setIgnition,
+  setReverseBeep,
+} from "./sfx";
 import { TRACK_LEN } from "./three/constants";
 
 // Single source of scroll-derived motion, shared by the 3D scene and the DOM HUD.
@@ -13,6 +20,10 @@ export const drive = {
   x: 0, // lateral position on the road
   steer: 0, // smoothed -1..1 — the steering wheel, i.e. front wheel angle
   heading: 0, // radians the car is pointing off the road axis
+  vel: 0, // signed road speed, world units/sec — negative is reversing
+  atEnd: false, // parked in the tunnel at the end of the road
+  lap: 0, // completed loops
+  started: false, // ignition — nothing moves until the engine is running
   reduced: false,
 };
 
@@ -52,7 +63,32 @@ const editable = (el) =>
     el.tagName === "SELECT" ||
     el.isContentEditable);
 
-if (typeof window !== "undefined") {
+// The flat fallback (reduced motion / no WebGL) is an ordinary page — it must
+// keep ordinary scrolling, so none of the driving controls apply there.
+const flat = () => {
+  if (drive.reduced) return true;
+  try {
+    const c = document.createElement("canvas");
+    return !(c.getContext("webgl2") || c.getContext("webgl"));
+  } catch {
+    return true;
+  }
+};
+
+if (typeof window !== "undefined" && !flat()) {
+  // The wheel no longer drives the car — arrows are the controls. The one
+  // exception is reading a long focused board, which scrolls its own body.
+  // Touch stays free: a phone has no arrow keys.
+  window.addEventListener(
+    "wheel",
+    (e) => {
+      const body = e.target?.closest?.(".board-body");
+      if (body && body.scrollHeight > body.clientHeight) return;
+      e.preventDefault();
+    },
+    { passive: false }
+  );
+
   const setKey = (e, down) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (editable(e.target)) return; // the contact form keeps its own arrows
@@ -68,6 +104,19 @@ if (typeof window !== "undefined") {
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
       held.right = down;
+    } else if (e.key === "h" || e.key === "H") {
+      if (down && !e.repeat) hornDown();
+      if (!down) hornUp();
+    } else if (e.key === "s" || e.key === "S") {
+      if (down && !e.repeat) {
+        drive.started = !drive.started;
+        setIgnition(drive.started);
+      }
+    } else if (
+      !drive.started &&
+      (e.key === "PageDown" || e.key === "PageUp" || e.key === " ")
+    ) {
+      e.preventDefault(); // before ignition the car is truly parked
     }
   };
 
@@ -76,6 +125,7 @@ if (typeof window !== "undefined") {
   // a key held while the tab loses focus never sends keyup
   window.addEventListener("blur", () => {
     held.up = held.down = held.left = held.right = false;
+    hornUp(); // a key held across a focus loss never sends its keyup
   });
 }
 
@@ -94,6 +144,7 @@ if (typeof window !== "undefined") {
   let lastT = performance.now();
   let lastZ = 0;
   let vel = 0;
+  let arrivedAt = 0;
 
   const tick = () => {
     const now = performance.now();
@@ -101,10 +152,10 @@ if (typeof window !== "undefined") {
     const dt = Math.min((now - lastT) / 1000, 0.1);
     lastT = now;
 
-    // Inspecting a board freezes the road. focusState blocks wheel and key
-    // events, but the throttle below calls scrollBy directly and preventDefault
-    // cannot reach that — so it has to be checked here too.
-    const parked = !!getFocus();
+    // Inspecting a board freezes the road, and before ignition nothing moves
+    // at all. focusState blocks events, but the throttle below calls scrollBy
+    // directly and preventDefault cannot reach that — checked here instead.
+    const parked = !!getFocus() || !drive.started;
 
     // How fast, and WHICH WAY, the car is travelling. Signed: this used to be
     // Math.abs, which threw the direction away, so reversing swung the nose
@@ -134,9 +185,11 @@ if (typeof window !== "undefined") {
     drive.x += Math.sin(drive.heading) * vel * dt;
     drive.x = Math.max(-STEER_LIMIT, Math.min(STEER_LIMIT, drive.x));
 
-    // held-key throttle, eased so it pulls away and coasts rather than snapping
+    // held-key throttle, eased so it pulls away and coasts rather than
+    // snapping. Reverse is geared like a car's: a little over half of forward.
     const dir = parked ? 0 : (held.up ? 1 : 0) - (held.down ? 1 : 0);
-    keyVel += (dir * KEY_MAX - keyVel) * Math.min(dt * KEY_ACCEL, 1);
+    const targetVel = dir * (dir < 0 ? KEY_MAX * 0.55 : KEY_MAX);
+    keyVel += (targetVel - keyVel) * Math.min(dt * KEY_ACCEL, 1);
     if (Math.abs(keyVel) > 1) {
       // instant, or scroll-behavior: smooth turns every frame into its own
       // animation and they cancel each other out
@@ -146,14 +199,24 @@ if (typeof window !== "undefined") {
     let y = window.scrollY;
     const max = document.documentElement.scrollHeight - window.innerHeight;
 
-    // Reaching the end puts you back at the start. Every uniform thing in the
-    // world is tiled, so the road, verge and lighting are identical either
-    // side of the wrap and the jump is invisible.
-    if (max > 0 && y >= max - 2) {
+    // Reaching the end no longer wraps by itself: you park in the dark of the
+    // tunnel and the end card asks whether to go again. Holding up answers
+    // yes — but only after a short pause: arriving with the key still held
+    // used to wrap in the same frame, so the card never appeared at all.
+    const nowAtEnd = max > 0 && y >= max - 2;
+    if (nowAtEnd && !drive.atEnd) {
+      arrivedAt = now;
+      keyVel = Math.min(keyVel, 0); // kill leftover forward momentum
+    }
+    drive.atEnd = nowAtEnd;
+    if (drive.atEnd && drive.started && held.up && now - arrivedAt > 1100) {
       window.scrollTo({ top: 1, behavior: "instant" });
       y = 1;
       lastY = 1; // skip this frame's delta, or the wrap reads as a huge lurch
       velocity = 0;
+      keyVel = Math.max(keyVel, 0);
+      drive.lap += 1;
+      drive.atEnd = false;
     }
 
     const delta = Math.abs(y - lastY);
@@ -165,6 +228,13 @@ if (typeof window !== "undefined") {
     drive.y = y;
     drive.progress = max > 0 ? Math.min(y / max, 1) : 0;
     drive.speed = drive.reduced ? 0 : Math.min(velocity * 4, 240);
+
+    drive.vel = vel;
+
+    // the engine drone used to be driven from the HUD component; the HUD is
+    // gone, so the drive loop feeds it directly (no-op while muted)
+    setEngineSpeed(drive.speed / 240, vel < -1.5);
+    setReverseBeep(!drive.reduced && vel < -4);
 
     listeners.forEach((fn) => fn(drive));
     requestAnimationFrame(tick);

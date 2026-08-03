@@ -2,7 +2,8 @@ import React, { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Object3D } from "three";
 import { drive } from "../driveState";
-import { ROAD_W, zAt } from "./constants";
+import { ROAD_W, TRACK_LEN, zAt } from "./constants";
+import { asphalt, grass, bark, leaf, concrete } from "./textures";
 
 const GROUND = -0.36;
 
@@ -103,7 +104,7 @@ const Guardrail = ({ colour, side }) => {
   );
 };
 
-const Trees = ({ trunk, canopy }) => {
+const Trees = ({ trunk, canopy, canopyAlt }) => {
   const group = useRef();
 
   useFrame(() => {
@@ -120,6 +121,7 @@ const Trees = ({ trunk, canopy }) => {
         const out = ROAD_W / 2 + 12 + hash(i) * 26;
         const h = 4 + hash(i + 7) * 4;
         const fir = hash(i + 11) > 0.42;
+        const leafColour = hash(i + 31) > 0.5 ? canopy : canopyAlt;
         const lean = (hash(i + 23) - 0.5) * 0.12;
         return (
           <group
@@ -129,7 +131,12 @@ const Trees = ({ trunk, canopy }) => {
           >
             <mesh position={[0, h * 0.3, 0]}>
               <cylinderGeometry args={[0.16, 0.34, h * 0.62, 6]} />
-              <meshStandardMaterial color={trunk} roughness={1} flatShading />
+              <meshStandardMaterial
+                color={trunk}
+                map={bark(2, 2)}
+                roughness={1}
+                flatShading
+              />
             </mesh>
 
             {fir ? (
@@ -139,7 +146,12 @@ const Trees = ({ trunk, canopy }) => {
                   <coneGeometry
                     args={[(2.1 - k * 0.55) * (0.8 + hash(i + k) * 0.4), h * 0.5, 7]}
                   />
-                  <meshStandardMaterial color={canopy} roughness={1} flatShading />
+                  <meshStandardMaterial
+                    color={leafColour}
+                    map={leaf(2, 2)}
+                    roughness={1}
+                    flatShading
+                  />
                 </mesh>
               ))
             ) : (
@@ -151,7 +163,12 @@ const Trees = ({ trunk, canopy }) => {
               ].map(([dx, dy, dz, r], k) => (
                 <mesh key={k} position={[dx, dy, dz]}>
                   <icosahedronGeometry args={[(1.5 + hash(i + k) * 0.7) * r, 0]} />
-                  <meshStandardMaterial color={canopy} roughness={1} flatShading />
+                  <meshStandardMaterial
+                    color={leafColour}
+                    map={leaf(2, 2)}
+                    roughness={1}
+                    flatShading
+                  />
                 </mesh>
               ))
             )}
@@ -293,35 +310,241 @@ const Hills = ({ colour }) => {
   );
 };
 
-const Track = ({ pal }) => {
-  const surfaces = useRef();
+// One static slab covering the whole track plus the fog range either side.
+// The surfaces USED to ride along with the car — which pinned the asphalt's
+// patch marks and the wear strips to the screen, where they read as shadows
+// stuck to the road. Static, every mark is world-fixed and scrolls past.
+const ROAD_LEN = TRACK_LEN + 840;
+const ROAD_MID = -TRACK_LEN / 2;
 
-  // tarmac and verge are uniform, so they can simply ride along with the car
+// low shrubs between the guardrail and the tree line
+const BUSH_GAP = 15;
+const BUSHES = Math.ceil(SPAN / BUSH_GAP);
+
+const Bushes = ({ pal }) => {
+  const group = useRef();
+
   useFrame(() => {
-    surfaces.current.position.z = zAt(drive.progress);
+    const carZ = zAt(drive.progress);
+    group.current.children.forEach((b) =>
+      recycle(b, BUSHES * BUSH_GAP, carZ)
+    );
   });
 
   return (
+    <group ref={group}>
+      {Array.from({ length: BUSHES }, (_, i) => {
+        const side = i % 2 ? 1 : -1;
+        const out = ROAD_W / 2 + 3.6 + hash(i + 7) * 5;
+        const r = 0.5 + hash(i + 17) * 0.7;
+        const colour = hash(i + 27) > 0.5 ? pal.canopy : pal.canopyAlt;
+        return (
+          <group key={i} position={[side * out, -0.36, -i * BUSH_GAP]}>
+            <mesh position={[0, r * 0.55, 0]}>
+              <icosahedronGeometry args={[r, 0]} />
+              <meshStandardMaterial color={colour} map={leaf(1, 1)} roughness={1} flatShading />
+            </mesh>
+            <mesh position={[r * 0.8, r * 0.4, 0.2]}>
+              <icosahedronGeometry args={[r * 0.7, 0]} />
+              <meshStandardMaterial color={colour} map={leaf(1, 1)} roughness={1} flatShading />
+            </mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
+};
+
+// the odd boulder on the verge
+const ROCK_GAP = 57;
+const ROCKS = Math.ceil(SPAN / ROCK_GAP);
+
+const Rocks = ({ pal }) => {
+  const group = useRef();
+
+  useFrame(() => {
+    const carZ = zAt(drive.progress);
+    group.current.children.forEach((b) =>
+      recycle(b, ROCKS * ROCK_GAP, carZ)
+    );
+  });
+
+  return (
+    <group ref={group}>
+      {Array.from({ length: ROCKS }, (_, i) => {
+        const side = i % 2 ? 1 : -1;
+        const out = ROAD_W / 2 + 6 + hash(i + 9) * 22;
+        const r = 0.4 + hash(i + 19) * 0.8;
+        return (
+          <mesh
+            key={i}
+            position={[side * out, r * 0.4 - 0.36, -i * ROCK_GAP]}
+            rotation={[hash(i) * 3, hash(i + 5) * 3, 0]}
+          >
+            <dodecahedronGeometry args={[r, 0]} />
+            <meshStandardMaterial color={pal.rock} roughness={1} flatShading />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+};
+
+// The loop's seam, made into a place: an arched tunnel portal at the end of
+// the road. The car visibly crosses the face just before the veil completes,
+// and the wrap happens inside the dark.
+const Tunnel = ({ pal }) => {
+  const Z = -TRACK_LEN + 6; // face — the car crosses it before the wrap fires
+  const G = -0.36;
+  const HALF = 8; // arch radius, matches the opening width
+  const RECT = 5; // straight jamb height under the arch spring line
+  const TOP = 17; // headwall
+  const DEPTH = 30;
+
+  const wall = (
+    <meshStandardMaterial color={pal.plinth} map={concrete(2, 2)} roughness={0.95} />
+  );
+
+  return (
+    <group position={[0, G, Z]}>
+      {/* headwall cheeks either side of the opening */}
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[side * (HALF + 4.5), TOP / 2, 0]}>
+          <boxGeometry args={[9, TOP, 2.4]} />
+          {wall}
+        </mesh>
+      ))}
+      {/* band above the arch */}
+      <mesh position={[0, RECT + (TOP - RECT) / 2, 0]}>
+        <boxGeometry args={[HALF * 2, TOP - RECT, 2.4]} />
+        {wall}
+      </mesh>
+      {/* parapet cap */}
+      <mesh position={[0, TOP + 0.5, 0]}>
+        <boxGeometry args={[HALF * 2 + 9 * 2 + 1, 1, 3.2]} />
+        <meshStandardMaterial color={pal.pole} roughness={0.9} />
+      </mesh>
+
+      {/* the arch itself: black semicircle over the open jamb, with a ring */}
+      <mesh position={[0, RECT, 1.26]}>
+        <circleGeometry args={[HALF, 28, 0, Math.PI]} />
+        <meshBasicMaterial color="#060509" />
+      </mesh>
+      <mesh position={[0, RECT, 1.3]}>
+        <torusGeometry args={[HALF, 0.55, 8, 28, Math.PI]} />
+        <meshStandardMaterial color={pal.pole} roughness={0.8} />
+      </mesh>
+
+      {/* wing walls angling away from the road */}
+      {[-1, 1].map((side) => (
+        <mesh
+          key={`w${side}`}
+          position={[side * (HALF + 12), 3.2, 2.6]}
+          rotation={[0, side * 0.55, 0]}
+        >
+          <boxGeometry args={[10, 6.4, 1.6]} />
+          {wall}
+        </mesh>
+      ))}
+
+      {/* bore: walls, ceiling, far dark — so the approach looks INTO a tube */}
+      {[-1, 1].map((side) => (
+        <mesh
+          key={`b${side}`}
+          position={[side * (HALF + 0.7), 6.5, -DEPTH / 2]}
+        >
+          <boxGeometry args={[1.4, 13, DEPTH]} />
+          <meshStandardMaterial color="#1A1626" roughness={1} />
+        </mesh>
+      ))}
+      <mesh position={[0, 13.2, -DEPTH / 2]}>
+        <boxGeometry args={[HALF * 2 + 1.4, 1.2, DEPTH]} />
+        <meshStandardMaterial color="#1A1626" roughness={1} />
+      </mesh>
+      <mesh position={[0, 6.5, -DEPTH - 0.4]}>
+        <planeGeometry args={[HALF * 2 + 2, 13.4]} />
+        <meshBasicMaterial color="#060509" />
+      </mesh>
+
+      {/* sodium strips receding down the ceiling — tunnels are lit day and
+          night, and the row of lights is what sells the depth */}
+      {[-4, -10, -16, -22, -28].map((z) => (
+        <mesh key={z} position={[0, 12.4, z]}>
+          <boxGeometry args={[1.8, 0.12, 0.5]} />
+          <meshBasicMaterial color="#FFE2A0" />
+        </mesh>
+      ))}
+
+      {/* wall lamps flanking the arch, bracket + amber head */}
+      {[-1, 1].map((side) => (
+        <group key={`fl${side}`} position={[side * (HALF + 2.2), RECT + 3.6, 1.4]}>
+          <mesh>
+            <boxGeometry args={[0.5, 1.1, 0.35]} />
+            <meshStandardMaterial color={pal.pole} roughness={0.8} />
+          </mesh>
+          <mesh position={[0, 0.1, 0.2]}>
+            <boxGeometry args={[0.34, 0.6, 0.12]} />
+            <meshBasicMaterial color="#FFE2A0" />
+          </mesh>
+        </group>
+      ))}
+
+      {/* marker lights along the parapet */}
+      {[-14, -7, 0, 7, 14].map((x) => (
+        <mesh key={`p${x}`} position={[x, TOP + 1.15, 1.2]}>
+          <boxGeometry args={[0.45, 0.3, 0.3]} />
+          <meshBasicMaterial color="#FFE2A0" />
+        </mesh>
+      ))}
+
+      {/* Tunnel roadway: a dedicated dark deck over the outside road surface.
+          The sun's shadow map ends at the portal, and the half-shadowed outdoor
+          asphalt underneath read as broken slabs — this covers it with one
+          clean, deliberately darker surface, plus kerbs like a real bore. */}
+      <mesh position={[0, 0.41, -DEPTH / 2 + 1]}>
+        <boxGeometry args={[HALF * 2 - 1, 0.1, DEPTH + 2]} />
+        <meshStandardMaterial color="#17141F" roughness={1} />
+      </mesh>
+      {[-1, 1].map((side) => (
+        <mesh key={`k${side}`} position={[side * (HALF - 0.9), 0.55, -DEPTH / 2 + 1]}>
+          <boxGeometry args={[0.5, 0.4, DEPTH + 2]} />
+          <meshStandardMaterial color={pal.rail} roughness={0.7} />
+        </mesh>
+      ))}
+    </group>
+  );
+};
+
+const Track = ({ pal }) => {
+  return (
     <>
-      <group ref={surfaces}>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.36, -140]}>
-          <planeGeometry args={[340, SPAN + 200]} />
-          <meshStandardMaterial color={pal.ground} roughness={1} />
+      <group>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.36, ROAD_MID]}>
+          <planeGeometry args={[340, ROAD_LEN]} />
+          <meshStandardMaterial
+            color={pal.ground}
+            map={grass(46, 240)}
+            roughness={1}
+          />
         </mesh>
 
-        <mesh position={[0, -0.25, -140]}>
-          <boxGeometry args={[ROAD_W, 0.5, SPAN + 200]} />
-          <meshStandardMaterial color={pal.road} roughness={0.85} />
+        <mesh position={[0, -0.25, ROAD_MID]}>
+          <boxGeometry args={[ROAD_W, 0.5, ROAD_LEN]} />
+          <meshStandardMaterial
+            color={pal.road}
+            map={asphalt(2, 195)}
+            roughness={0.85}
+          />
         </mesh>
 
         {/* wheel tracks polished into the tarmac */}
         {[-1, 1].map((side) => (
           <mesh
             key={`wear${side}`}
-            position={[side * (ROAD_W / 4), 0.03, -140]}
+            position={[side * (ROAD_W / 4), 0.03, ROAD_MID]}
           >
             {/* clear of the tarmac: a coplanar face z-fights into stipple */}
-            <boxGeometry args={[2.1, 0.012, SPAN + 200]} />
+            <boxGeometry args={[2.1, 0.012, ROAD_LEN]} />
             <meshStandardMaterial
               color={pal.wear}
               roughness={0.6}
@@ -333,17 +556,23 @@ const Track = ({ pal }) => {
 
         {/* hard shoulder either side of the running lanes */}
         {[-1, 1].map((side) => (
-          <mesh key={side} position={[side * (ROAD_W / 2 - 0.35), 0.02, -140]}>
-            <boxGeometry args={[0.16, 0.04, SPAN + 200]} />
+          <mesh
+            key={side}
+            position={[side * (ROAD_W / 2 - 0.35), 0.02, ROAD_MID]}
+          >
+            <boxGeometry args={[0.16, 0.04, ROAD_LEN]} />
             <meshBasicMaterial color={pal.edge} />
           </mesh>
         ))}
       </group>
 
       <Hills colour={pal.hill} />
+      <Tunnel pal={pal} />
+      <Bushes pal={pal} />
+      <Rocks pal={pal} />
       <Dashes colour={pal.dash} />
       <StreetLights pole={pal.pole} bulb={pal.bulb} lit={pal.bulbLit} />
-      <Trees trunk={pal.trunk} canopy={pal.canopy} />
+      <Trees trunk={pal.trunk} canopy={pal.canopy} canopyAlt={pal.canopyAlt} />
       {[-1, 1].map((side) => (
         <Guardrail key={side} colour={pal.rail} side={side} />
       ))}

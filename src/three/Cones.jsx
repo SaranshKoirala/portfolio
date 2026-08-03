@@ -1,6 +1,7 @@
 import React, { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { drive } from "../driveState";
+import { thud } from "../sfx";
 import { ROAD_W, zAt } from "./constants";
 
 const COUNT = 26;
@@ -86,6 +87,7 @@ const Cones = () => {
         if (c.z > near && c.z < far && Math.abs(c.x - carX) < 1.5) {
           c.hit = true;
           const power = 3 + (drive.speed / 240) * 12;
+          thud(drive.speed / 240);
           const side = Math.sign(c.x - carX) || 1;
           c.vx = side * power * 0.5;
           c.vy = power * 0.35;

@@ -762,6 +762,179 @@ main {
   );
 }
 
+/* how-to-drive help, bottom right, collapsible to a "?" */
+.controls {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.controls-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.55rem 0.9rem;
+  border-radius: 999px;
+  background: rgb(var(--ink) / 0.34);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgb(var(--dim));
+  pointer-events: none;
+}
+
+.controls kbd {
+  display: inline-block;
+  min-width: 1.35em;
+  padding: 0.15em 0.35em;
+  margin-right: 0.3em;
+  border: 1.5px solid rgb(var(--fg) / 0.35);
+  border-bottom-width: 3px;
+  border-radius: 5px;
+  font: inherit;
+  font-weight: 700;
+  color: rgb(var(--fg));
+  text-align: center;
+}
+
+.controls-hint {
+  color: rgb(var(--dim) / 0.85);
+}
+
+.controls-toggle {
+  width: 2.1rem;
+  height: 2.1rem;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgb(var(--ink) / 0.34);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  color: rgb(var(--fg));
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.controls-toggle:hover {
+  color: rgb(var(--gold));
+}
+
+@media (max-width: 700px) {
+  .controls {
+    display: none; /* no keyboard, no keys to explain */
+  }
+}
+
+/* press S — pulses gently until the engine has been started once */
+@keyframes ignition-pulse {
+  0%,
+  100% {
+    opacity: 0.95;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+.ignition-hint {
+  position: fixed;
+  bottom: 4.2rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 21;
+  padding: 0.6rem 1.1rem;
+  border-radius: 999px;
+  background: rgb(var(--ink) / 0.4);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  font-size: 0.8rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgb(var(--fg));
+  pointer-events: none;
+  animation: ignition-pulse 2.2s ease-in-out infinite;
+}
+.ignition-hint kbd {
+  display: inline-block;
+  min-width: 1.35em;
+  padding: 0.15em 0.4em;
+  margin: 0 0.2em;
+  border: 1.5px solid rgb(var(--gold) / 0.8);
+  border-bottom-width: 3px;
+  border-radius: 5px;
+  font: inherit;
+  font-weight: 700;
+  color: rgb(var(--gold));
+  text-align: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ignition-hint {
+    animation: none;
+  }
+}
+
+/* parked in the tunnel: the end-of-road card, above the veil */
+.end-card {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 26;
+  width: min(92vw, 460px);
+  padding: 2rem 1.75rem;
+  border: 2px solid rgb(var(--rule));
+  background: rgb(var(--surface) / 0.97);
+  text-align: center;
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.6);
+}
+.end-flag {
+  font-size: 28px;
+  margin-bottom: 0.5rem;
+}
+.end-card h2 {
+  font-family: "Bungee", sans-serif;
+  text-transform: uppercase;
+  font-size: 1.4rem;
+  color: rgb(var(--fg));
+}
+.end-sub {
+  margin-top: 0.75rem;
+  font-size: 0.95rem;
+  line-height: 1.55;
+  color: rgb(var(--dim));
+}
+.end-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 1.4rem;
+}
+.end-hint {
+  margin-top: 1rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgb(var(--dim) / 0.8);
+}
+
+/* the tunnel's darkness — above the scene and the boards, below the chrome */
+.wrap-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+  background: rgb(var(--ink));
+}
+
 /* ─── FLOATING CHROME ───────────────────────────────────────────────────────
    The header is transparent and click-through. These two clusters are the
    only solid things in it, each sitting on its own blur so it stays legible

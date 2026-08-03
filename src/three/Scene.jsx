@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { drive, subscribe } from "../driveState";
 import { zAt, TRACK_LEN } from "./constants";
@@ -138,6 +138,63 @@ const CameraRig = ({ at }) => {
 
 // Mount a little wider than the fade band so a board is always already at
 // opacity 0 by the time it appears or disappears.
+// The key light rides with the car — a fixed shadow camera only covers a
+// 140-unit box, so parked at the origin its shadows would end mid-drive.
+const SunRig = ({ pal }) => {
+  const light = useRef();
+  const target = useRef();
+
+  useFrame(() => {
+    if (!light.current || !target.current) return;
+    const z = zAt(drive.progress);
+    const [ox, oy, oz] = pal.key.position;
+    light.current.position.set(ox, oy, z + oz);
+    target.current.position.set(0, 0, z - 20);
+    target.current.updateMatrixWorld();
+    light.current.target = target.current;
+  });
+
+  return (
+    <>
+      <directionalLight
+        ref={light}
+        castShadow
+        intensity={pal.key.intensity}
+        color={pal.key.color}
+        shadow-mapSize={[2048, 2048]}
+        shadow-camera-left={-70}
+        shadow-camera-right={70}
+        shadow-camera-top={70}
+        shadow-camera-bottom={-70}
+        shadow-camera-near={1}
+        shadow-camera-far={220}
+        shadow-bias={-0.0005}
+      />
+      <object3D ref={target} />
+    </>
+  );
+};
+
+// Flags every opaque mesh to cast and receive. Traversal instead of a prop on
+// each of ~60 meshes; throttled, and skips transparent materials — a shadow
+// pass ignores alpha, so the headlight beam cones would cast giant wedges.
+const ShadowFlags = () => {
+  const { scene } = useThree();
+  const n = useRef(0);
+
+  useFrame(() => {
+    if (n.current++ % 90) return; // once every ~1.5s catches late mounts
+    scene.traverse((o) => {
+      if (o.isMesh && !o.material?.transparent) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+    });
+  });
+
+  return null;
+};
+
 const Boards = ({ at, pal }) => {
   const [near, setNear] = useState({});
 
@@ -190,6 +247,7 @@ const Scene = () => {
     <div className="scene">
     <Canvas
       dpr={[1, 1.5]}
+      shadows
       gl={{ antialias: true, powerPreference: "high-performance" }}
       camera={{ fov: 55, near: 0.1, far: 460, position: [0, 7, 19] }}
     >
@@ -199,11 +257,7 @@ const Scene = () => {
       {/* night: cool moonlight and headlights do the work. day: a warm low
           sun and enough fill that nothing needs its lamps on. */}
       <ambientLight intensity={pal.ambient.intensity} color={pal.ambient.color} />
-      <directionalLight
-        position={pal.key.position}
-        intensity={pal.key.intensity}
-        color={pal.key.color}
-      />
+      <SunRig pal={pal} />
       {/* sky-vs-ground bounce: without it every roadside object at night is a
           flat black silhouette, however bright the headlights are */}
       <hemisphereLight
@@ -220,6 +274,7 @@ const Scene = () => {
         <Boards at={at} pal={pal} />
       </Suspense>
 
+      <ShadowFlags />
       <CameraRig at={at} />
       </Canvas>
     </div>

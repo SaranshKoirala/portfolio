@@ -19,6 +19,9 @@ const Car = ({ pal }) => {
   const wheels = useRef([]);
   const steered = useRef([]);
   const bounce = useRef(0);
+  const tailMats = useRef([]);
+  const prevAbs = useRef(0);
+  const brakeGlow = useRef(0);
   const beam = useRef();
   const beamTarget = useRef();
 
@@ -66,6 +69,20 @@ const Car = ({ pal }) => {
     const angle = -drive.steer * 0.45; // same sign convention as the body
     steered.current.forEach((g) => {
       if (g) g.rotation.y = angle;
+    });
+
+    // tail lamps behave like a car's: bright red under braking, white in
+    // reverse, dim red otherwise
+    const abs = Math.abs(drive.vel);
+    const decel = (prevAbs.current - abs) / Math.max(dt, 1e-4);
+    prevAbs.current = abs;
+    const braking = decel > 5 && abs > 1 ? 1 : 0;
+    brakeGlow.current += (braking - brakeGlow.current) * Math.min(dt * 9, 1);
+    const reversing = drive.vel < -1.5;
+    tailMats.current.forEach((m) => {
+      if (!m) return;
+      if (reversing) m.color.set("#FFFFFF");
+      else m.color.set(brakeGlow.current > 0.4 ? "#FF1430" : "#B22643");
     });
   });
 
@@ -183,10 +200,13 @@ const Car = ({ pal }) => {
             <meshBasicMaterial color={pal.headlights ? "#FFF3C4" : "#8E8A79"} />
           </mesh>
         ))}
-        {[-0.66, 0.66].map((lx) => (
+        {[-0.66, 0.66].map((lx, i) => (
           <mesh key={`t${lx}`} position={[lx, 0.24, 2.2]}>
             <boxGeometry args={[0.44, 0.16, 0.1]} />
-            <meshBasicMaterial color="#FF4D6D" />
+            <meshBasicMaterial
+              ref={(el) => (tailMats.current[i] = el)}
+              color="#B22643"
+            />
           </mesh>
         ))}
 

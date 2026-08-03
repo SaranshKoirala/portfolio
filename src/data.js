@@ -233,7 +233,6 @@ export const about = [
   "I'm a full-stack developer in Lalitpur. React on the front, Django behind it — and the part I actually enjoy is where the two have to agree: the shape of a payload, who owns validation, what happens when a request fails halfway through a form someone has spent ten minutes filling in.",
   "Right now that means regulated fintech, where the failure cases matter more than the happy path. A QR scan that doesn't resolve, an ID that returns a name in a different script, a video-KYC slot that's already full — most of the work is the fallback, not the flow.",
   "The projects above run most complex first. The last few are student work and they're rough; I've left them in on purpose, because the distance between the bottom of that list and the top of it is the part I'm proud of.",
-  "TODO: one sentence about what you want next — the kind of team or problem you're after.",
 ];
 
 // ─── ⚠ NDA / CLIENT WORK ─────────────────────────────────────────────────────

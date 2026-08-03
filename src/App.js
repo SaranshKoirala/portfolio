@@ -2,8 +2,11 @@ import { lazy, Suspense } from "react";
 import { drive } from "./driveState";
 import { BOARDS } from "./three/boards";
 import NavBar from "./components/NavBar";
-import Hud from "./components/Hud";
 import FocusBar from "./components/FocusBar";
+import WrapVeil from "./components/WrapVeil";
+import EndCard from "./components/EndCard";
+import Controls from "./components/Controls";
+import IgnitionHint from "./components/IgnitionHint";
 import Home from "./components/Home";
 import Stages from "./components/Stages";
 import Campaign from "./components/Campaign";
@@ -65,8 +68,11 @@ function App() {
       </main>
 
       <Footer />
-      {drivable && <Hud />}
       {drivable && <FocusBar />}
+      {drivable && <WrapVeil />}
+      {drivable && <EndCard />}
+      {drivable && <Controls />}
+      {drivable && <IgnitionHint />}
     </>
   );
 }

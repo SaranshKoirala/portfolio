@@ -13,6 +13,7 @@ import {
   FACE_H,
   GROUND,
 } from "./boards";
+import { concrete } from "./textures";
 import { getFocus, setFocus, subscribeFocus } from "../focusState";
 import { blip } from "../sfx";
 
@@ -91,6 +92,7 @@ const Billboard = ({ id, at, anchor, side, pal, children }) => {
         <meshStandardMaterial
           ref={plinthMat}
           color={pal.plinth}
+          map={concrete(2, 1)}
           roughness={0.9}
           emissive="#15122A"
           transparent
@@ -104,8 +106,9 @@ const Billboard = ({ id, at, anchor, side, pal, children }) => {
         <meshStandardMaterial
           ref={postMat}
           color={pal.post}
-          roughness={0.6}
-          metalness={0.35}
+          map={concrete(1, 4)}
+          roughness={0.7}
+          metalness={0.2}
           emissive="#1B1733"
           transparent
         />
