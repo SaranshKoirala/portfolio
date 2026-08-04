@@ -20,6 +20,8 @@ const Car = ({ pal }) => {
   const steered = useRef([]);
   const bounce = useRef(0);
   const tailMats = useRef([]);
+  const glowMat = useRef();
+  const flame = useRef();
   const prevAbs = useRef(0);
   const brakeGlow = useRef(0);
   const beam = useRef();
@@ -84,6 +86,20 @@ const Car = ({ pal }) => {
       if (reversing) m.color.set("#FFFFFF");
       else m.color.set(brakeGlow.current > 0.4 ? "#FF1430" : "#B22643");
     });
+
+    // turbo: the underglow burns gold and flames flicker from the exhaust
+    if (glowMat.current) {
+      glowMat.current.color.set(drive.turbo ? "#FFB347" : "#4CC9F0");
+      glowMat.current.opacity = drive.turbo ? 0.42 : 0.16;
+    }
+    if (flame.current) {
+      const on = drive.turbo && throttle > 0.15;
+      flame.current.visible = on;
+      if (on) {
+        const flicker = 0.7 + Math.sin(t * 43) * 0.3;
+        flame.current.scale.set(flicker, flicker, 0.7 + throttle * flicker);
+      }
+    }
   });
 
   return (

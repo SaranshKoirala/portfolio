@@ -78,7 +78,6 @@ const Projects = () => (
   <BoardFace
     index="01"
     title="Projects"
-    note="most complex first"
     pages={[
       ...projects.map((p) => <ProjectPage key={p.code} project={p} />),
       <article key="all">

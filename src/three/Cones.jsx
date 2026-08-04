@@ -88,6 +88,17 @@ const Cones = () => {
           c.hit = true;
           const power = 3 + (drive.speed / 240) * 12;
           thud(drive.speed / 240);
+          drive.conesDown += 1;
+          const quip = {
+            5: "🚧 5 cones down. The road crew has questions.",
+            15: "🚧 15 cones. This is a pattern now.",
+            30: "🚧 30 CONES. Legendary. Please email the road crew an apology.",
+          }[drive.conesDown];
+          if (quip) {
+            window.dispatchEvent(
+              new CustomEvent("egg:toast", { detail: { text: quip } })
+            );
+          }
           const side = Math.sign(c.x - carX) || 1;
           c.vx = side * power * 0.5;
           c.vy = power * 0.35;

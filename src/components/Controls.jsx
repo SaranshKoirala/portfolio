@@ -46,6 +46,7 @@ const Controls = () => {
           <span>
             <kbd>H</kbd> horn
           </span>
+          <span className="controls-hint">psst — the road keeps secrets</span>
         </div>
       )}
       <button

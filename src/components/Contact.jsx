@@ -95,6 +95,7 @@ const Contact = () => (
     title="Contact"
     note="get in touch"
     pages={[
+      <ContactForm key="form" />,
       <article key="reach">
         <p className="board-copy board-copy-lg">
           Hiring, collaborating, or telling me I got something wrong — all of it
@@ -107,7 +108,6 @@ const Contact = () => (
           </a>
         </p>
       </article>,
-      <ContactForm key="form" />,
     ]}
   />
 );

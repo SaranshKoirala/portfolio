@@ -1,6 +1,7 @@
 import React from "react";
-import SaranshCV from "../assets/CV.pdf";
-import { player, intro } from "../data";
+import { GH, LINKEDIN, player, intro } from "../data";
+import { driveTo } from "../driveState";
+import { focusBoard } from "../focusState";
 import { blip } from "../sfx";
 
 const card = [
@@ -29,7 +30,7 @@ const Home = () => (
           style={{ animationDelay: "0ms" }}
         >
           <span className="h-2 w-2 bg-gold" />
-          Available for work
+          Web Developer · YAJ Tech
         </p>
 
         <h1
@@ -57,22 +58,54 @@ const Home = () => (
           className="rise mt-10 flex flex-wrap gap-4"
           style={{ animationDelay: "280ms" }}
         >
-          <a
-            href="#stages"
-            onClick={() => blip(760)}
+          <button
+            type="button"
+            onClick={() => {
+              blip(760);
+              const el = document.getElementById("stages");
+              if (!el) return;
+              // pull up just past the anchor, where the board stands alongside
+              const max =
+                document.documentElement.scrollHeight - window.innerHeight;
+              driveTo(Math.round(el.offsetTop + max * 0.033));
+            }}
             className="btn btn-primary"
           >
-            View projects
-          </a>
-          <a
-            href={SaranshCV}
-            download="Saransh-Koirala-Resume.pdf"
-            onClick={() => blip(520)}
+            ▶ Drive to projects
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              blip(560);
+              focusBoard("contact");
+            }}
             className="btn"
           >
-            Résumé ↓
-          </a>
+            ✉ Contact
+          </button>
         </div>
+
+        <p
+          className="rise mt-6 flex gap-6 text-xs font-bold uppercase tracking-[0.2em]"
+          style={{ animationDelay: "340ms" }}
+        >
+          <a
+            href={GH}
+            target="_blank"
+            rel="noreferrer"
+            className="text-dim transition-colors hover:text-gold"
+          >
+            GitHub ↗
+          </a>
+          <a
+            href={LINKEDIN}
+            target="_blank"
+            rel="noreferrer"
+            className="text-dim transition-colors hover:text-gold"
+          >
+            LinkedIn ↗
+          </a>
+        </p>
       </div>
 
       {/* player card */}

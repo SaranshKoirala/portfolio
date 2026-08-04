@@ -24,6 +24,8 @@ export const drive = {
   atEnd: false, // parked in the tunnel at the end of the road
   lap: 0, // completed loops
   started: false, // ignition — nothing moves until the engine is running
+  turbo: false, // cheat code engaged
+  conesDown: 0, // lifetime cone casualties, for the milestone toasts
   reduced: false,
 };
 
@@ -55,6 +57,9 @@ const VEL_EASE = 10; // smooths the frame-to-frame velocity estimate
 
 const held = { up: false, down: false, left: false, right: false };
 let keyVel = 0;
+let autoTarget = null; // autopilot destination in scroll px, null when off
+let turboUntil = 0;
+let typed = ""; // last few letters, for the cheat code
 
 const editable = (el) =>
   el &&
@@ -65,6 +70,21 @@ const editable = (el) =>
 
 // The flat fallback (reduced motion / no WebGL) is an ordinary page — it must
 // keep ordinary scrolling, so none of the driving controls apply there.
+// Autopilot: starts the engine if needed, then drives the car to a scroll
+// position with the same throttle the keys use — the world goes past instead
+// of teleporting. Any steering or throttle input hands control straight back.
+export const driveTo = (y) => {
+  if (flat()) {
+    window.scrollTo({ top: y, behavior: "smooth" });
+    return;
+  }
+  if (!drive.started) {
+    drive.started = true;
+    setIgnition(true); // the click is a user gesture, so audio unlocks here
+  }
+  autoTarget = y;
+};
+
 const flat = () => {
   if (drive.reduced) return true;
   try {
@@ -92,6 +112,7 @@ if (typeof window !== "undefined" && !flat()) {
   const setKey = (e, down) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (editable(e.target)) return; // the contact form keeps its own arrows
+    if (down && e.key.startsWith("Arrow")) autoTarget = null;
     if (e.key === "ArrowUp") {
       e.preventDefault();
       held.up = down;
@@ -111,6 +132,20 @@ if (typeof window !== "undefined" && !flat()) {
       if (down && !e.repeat) {
         drive.started = !drive.started;
         setIgnition(drive.started);
+      }
+    }
+
+    // the cheat code: type it anywhere outside a form field
+    if (down && !e.repeat && /^[a-z]$/i.test(e.key)) {
+      typed = (typed + e.key.toLowerCase()).slice(-5);
+      if (typed === "turbo") {
+        typed = "";
+        turboUntil = performance.now() + 12000;
+        window.dispatchEvent(
+          new CustomEvent("egg:toast", {
+            detail: { text: "🔥 TURBO — 12 seconds. Floor it." },
+          })
+        );
       }
     } else if (
       !drive.started &&
@@ -188,8 +223,30 @@ if (typeof window !== "undefined") {
     // held-key throttle, eased so it pulls away and coasts rather than
     // snapping. Reverse is geared like a car's: a little over half of forward.
     const dir = parked ? 0 : (held.up ? 1 : 0) - (held.down ? 1 : 0);
-    const targetVel = dir * (dir < 0 ? KEY_MAX * 0.55 : KEY_MAX);
-    keyVel += (targetVel - keyVel) * Math.min(dt * KEY_ACCEL, 1);
+
+    // autopilot: throttle proportional to remaining distance, so it pulls
+    // away hard and brakes smoothly into the destination
+    if (autoTarget !== null) {
+      if (parked) autoTarget = null; // focusing a board is also "hands on"
+      else {
+        const remaining = autoTarget - window.scrollY;
+        if (Math.abs(remaining) < 8 && Math.abs(keyVel) < 60) {
+          autoTarget = null;
+          keyVel = 0;
+        } else {
+          const want =
+            Math.sign(remaining) *
+            Math.min(KEY_MAX, 140 + Math.abs(remaining) * 2.4);
+          keyVel += (want - keyVel) * Math.min(dt * KEY_ACCEL, 1);
+        }
+      }
+    }
+    drive.turbo = now < turboUntil;
+    if (autoTarget === null) {
+      const boost = drive.turbo ? 1.85 : 1;
+      const targetVel = dir * (dir < 0 ? KEY_MAX * 0.55 : KEY_MAX * boost);
+      keyVel += (targetVel - keyVel) * Math.min(dt * KEY_ACCEL, 1);
+    }
     if (Math.abs(keyVel) > 1) {
       // instant, or scroll-behavior: smooth turns every frame into its own
       // animation and they cancel each other out

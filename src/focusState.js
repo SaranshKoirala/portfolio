@@ -52,3 +52,32 @@ if (typeof window !== "undefined") {
     if (e.key === "Escape" && current) setFocus(null);
   });
 }
+
+// Land the car beside a board and pull the camera onto it. In the flat
+// fallback there is no camera and no focus lock — plain scroll instead.
+export const focusBoard = (id) => {
+  const el = document.getElementById(id);
+  if (!el) return;
+
+  let flatPage = false;
+  try {
+    const c = document.createElement("canvas");
+    flatPage =
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      !(c.getContext("webgl2") || c.getContext("webgl"));
+  } catch {
+    flatPage = true;
+  }
+  if (flatPage) {
+    window.scrollTo({ top: el.offsetTop, behavior: "smooth" });
+    return;
+  }
+
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  const anchor = el.offsetTop / Math.max(max, 1);
+  window.scrollTo({
+    top: Math.round((anchor + 0.033) * max),
+    behavior: "instant",
+  });
+  setTimeout(() => setFocus(id), 80);
+};

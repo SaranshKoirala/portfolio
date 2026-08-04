@@ -32,7 +32,7 @@ export const player = {
   role: "Full-stack Developer", // job title
   stack: "React + Django",
   location: "Lalitpur, Nepal",
-  status: "At YAJ Tech — open to talking",
+  status: "At YAJ Tech",
   since: "2026",
 };
 
@@ -42,8 +42,7 @@ export const intro = {
 };
 
 // ─── PROJECTS ────────────────────────────────────────────────────────────────
-// Ordered MOST COMPLEX FIRST, and numbered in that order — keep the array
-// sorted by `complexity` descending or the numbering stops meaning anything.
+// Numbered in display order; the codes are just positions.
 //
 // complexity: 1–5, your call.
 // challenge:  the single hardest problem in the build.
@@ -75,6 +74,18 @@ export const projects = [
   },
   {
     code: "02",
+    name: "Portfolio",
+    stack: ["React", "three.js", "WebAudio"],
+    complexity: 4,
+    challenge: "Putting real, selectable content inside a 3D world — the billboards are live DOM projected into the scene, not textures",
+    learned: ["react-three-fiber", "Procedural textures", "Audio synthesis"],
+    blurb:
+      "The site you're driving through right now. A day-and-night road built in three.js where every section stands on a roadside billboard; the car, tunnel loop, engine and horn are all synthesized in code — no models, no audio files, no image assets. Source on GitHub.",
+    live: "https://www.saranshkoirala.com.np",
+    repo: `${GH}/portfolio`,
+  },
+  {
+    code: "03",
     name: "bsad-datepicker",
     stack: ["React", "npm", "Zero dependencies"],
     complexity: 4,
@@ -88,18 +99,6 @@ export const projects = [
     repo: null, // TODO: publish the source and link it — see note below
   },
   {
-    code: "03",
-    name: "Swipy",
-    stack: ["Next.js", "TypeScript", "MongoDB"],
-    complexity: 4,
-    challenge: "Making the swipe deck never stall while waiting on a fetch",
-    learned: ["TypeScript", "React Query", "App Router"],
-    blurb:
-      "Product discovery as a swipe deck — right to favourite, left to skip. First project where I chose types before writing the feature instead of retrofitting them, and it changed how I structure state everywhere since.",
-    live: "https://swiipy.netlify.app/",
-    repo: `${GH}/Swipy`,
-  },
-  {
     code: "04",
     name: "Food Processing System",
     stack: ["React", "MUI", "Chart.js"],
@@ -110,54 +109,6 @@ export const projects = [
       "The largest codebase I've written solo — an operations dashboard with sortable data tables, charted reporting, and filtering across orders.",
     live: null,
     repo: `${GH}/Food-Processing-System`,
-  },
-  {
-    code: "05",
-    name: "StyleKicks",
-    stack: ["React", "Express", "MongoDB"],
-    complexity: 3,
-    challenge: "Splitting one app into a client and an API that don't reach into each other's internals",
-    learned: ["REST boundaries", "Zustand", "Two-target deploys"],
-    blurb:
-      "Sneaker storefront built as two deployables rather than one. The client owns cart state; the server owns products and orders. Taught me more about API design than any single-repo project had.",
-    live: "https://style-kicks-ecommerce.vercel.app",
-    repo: `${GH}/StyleKicks-Ecommerce`,
-  },
-  {
-    code: "06",
-    name: "Blogging Platform",
-    stack: ["React", "Express", "MongoDB"],
-    complexity: 3,
-    challenge: "Keeping admin and user permissions from leaking into each other",
-    learned: ["JWT", "bcrypt", "Multer uploads"],
-    blurb:
-      "MERN blog with role-separated user and admin flows, image uploads, and Faker-seeded content so the UI could be tested against something realistic instead of three hand-typed posts.",
-    live: null,
-    repo: `${GH}/Blogging-Platform`,
-  },
-  {
-    code: "07",
-    name: "Waste Management System",
-    stack: ["React", "Vite", "Express"],
-    complexity: 3,
-    challenge: "One deploy serving both a public marketing site and an authenticated app",
-    learned: ["React Router", "Protected routes"],
-    blurb:
-      "Scheduling and tracking for waste collection, built around an actual operational workflow rather than a generic CRUD demo.",
-    live: "https://waste-management-system-lime.vercel.app",
-    repo: `${GH}/Waste-Management-System`,
-  },
-  {
-    code: "08",
-    name: "Product Store",
-    stack: ["React", "Chakra UI", "Express", "MongoDB"],
-    complexity: 2,
-    challenge: "Getting a real backend and a real UI to talk to each other for the first time",
-    learned: ["Zustand", "Chakra UI", "Mongoose"],
-    blurb:
-      "Deliberately small CRUD product manager, built to learn one frontend library and one state library properly instead of half-learning four.",
-    live: "https://product-store-sand-three.vercel.app",
-    repo: `${GH}/Product-Store`,
   },
 ];
 

@@ -834,6 +834,37 @@ main {
   }
 }
 
+/* found-a-secret toast */
+@keyframes egg-pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 14px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+.egg-toast {
+  position: fixed;
+  bottom: 7.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  padding: 0.7rem 1.3rem;
+  border: 2px solid rgb(var(--gold) / 0.7);
+  border-radius: 999px;
+  background: rgb(var(--ink) / 0.55);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: rgb(var(--fg));
+  pointer-events: none;
+  animation: egg-pop 0.3s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
 /* press S — pulses gently until the engine has been started once */
 @keyframes ignition-pulse {
   0%,

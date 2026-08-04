@@ -207,9 +207,25 @@ export const thud = (power = 0.5) => {
 // pressing H IS the request for sound, unlike ambient blips and engine drone.
 let horn = null;
 
+// three honks inside 2.5s wakes the sky up (meteors by night, a rainbow by
+// day). Cooldown so leaning on the horn doesn't strobe it.
+let honks = [];
+// -Infinity, NOT 0: performance.now() is ms since page load, so a zero here
+// silently locked the secret for the first 20 seconds of every visit.
+let lastSkyEgg = -Infinity;
+
 export const hornDown = () => {
   const c = audio();
   if (!c || horn) return;
+
+  const now = performance.now();
+  honks = honks.filter((t) => now - t < 2500);
+  honks.push(now);
+  if (honks.length >= 3 && now - lastSkyEgg > 20000) {
+    lastSkyEgg = now;
+    honks = [];
+    window.dispatchEvent(new CustomEvent("egg:sky"));
+  }
 
   const gain = c.createGain();
   const filter = c.createBiquadFilter();

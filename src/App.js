@@ -7,6 +7,7 @@ import WrapVeil from "./components/WrapVeil";
 import EndCard from "./components/EndCard";
 import Controls from "./components/Controls";
 import IgnitionHint from "./components/IgnitionHint";
+import EggToast from "./components/EggToast";
 import Home from "./components/Home";
 import Stages from "./components/Stages";
 import Campaign from "./components/Campaign";
@@ -73,6 +74,7 @@ function App() {
       {drivable && <EndCard />}
       {drivable && <Controls />}
       {drivable && <IgnitionHint />}
+      {drivable && <EggToast />}
     </>
   );
 }
