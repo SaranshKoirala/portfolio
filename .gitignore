@@ -22,5 +22,5 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# songs for the car radio: copyrighted, keep them out of the repo
-/public/radio/*.mp3
+# songs for the car radio
+# /public/radio/*.mp3
