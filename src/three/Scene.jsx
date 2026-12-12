@@ -1,5 +1,6 @@
 import React, { Suspense, useEffect, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Environment } from "@react-three/drei";
 import { drive, subscribe } from "../driveState";
 import { zAt, TRACK_LEN } from "./constants";
 import {
@@ -10,13 +11,20 @@ import {
   BOARD_TILT,
   BOARD_AHEAD,
   BOARD_BEHIND,
+  BOARD_FACTOR,
 } from "./boards";
 import { getFocus } from "../focusState";
 import { useTheme } from "../themeState";
 import { paletteFor } from "./palette";
 import Track from "./Track";
 import Car from "./Car";
-import Cones from "./Cones";
+import { boardLayer } from "./boards";
+import Traffic from "./Traffic";
+import Crossings from "./Crossings";
+import { Buildings, Planes } from "./Scenery";
+import { Grass, Trees } from "./Nature";
+import { Benches } from "./Benches";
+import { Animals } from "./Animals";
 import Billboard from "./Billboard";
 import Sky from "./Sky";
 import Stages from "../components/Stages";
@@ -66,11 +74,13 @@ const useCheckpoints = () => {
 // Chase camera. Lerped rather than pinned, so hard scroll flicks read as the
 // camera catching up rather than the whole world teleporting.
 // far enough that the board's full height fits the viewport, not just its width
-const FOCUS_DIST = 30;
-const FOCUS_RISE = 3;
+const FOCUS_DIST = 3 * BOARD_FACTOR; // scales with the face
+const FOCUS_RISE = 0.3 * BOARD_FACTOR;
 
 const CameraRig = ({ at }) => {
   const { camera } = useThree();
+  // the main view sees every layer; only the mirrors leave some out
+  useEffect(() => camera.layers.enableAll(), [camera]);
 
   useFrame((state, dt) => {
     const ease = (cur, to, k) => cur + (to - cur) * Math.min(dt * k, 1);
@@ -99,7 +109,11 @@ const CameraRig = ({ at }) => {
     const t = state.clock.elapsedTime;
     const x = drive.x;
     const z = zAt(drive.progress);
-    const shake = throttle * 0.07;
+    const shake = throttle * 0.07 + drive.shake * 0.6;
+
+    // first person: the car places the camera itself, in step with its own
+    // movement (see Car)
+    if (drive.fpp) return;
 
     camera.position.x = ease(
       camera.position.x,
@@ -186,7 +200,7 @@ const ShadowFlags = () => {
     if (n.current++ % 90) return; // once every ~1.5s catches late mounts
     scene.traverse((o) => {
       if (o.isMesh && !o.material?.transparent) {
-        o.castShadow = true;
+        o.castShadow = !o.userData.noCast;
         o.receiveShadow = true;
       }
     });
@@ -209,8 +223,8 @@ const Boards = ({ at, pal }) => {
             const on =
               getFocus() === id ||
               (a !== undefined &&
-                d.progress > a - BOARD_AHEAD - 0.02 &&
-                d.progress < a + BOARD_BEHIND + 0.02);
+                d.progress > a - BOARD_AHEAD - 0.01 &&
+                d.progress < a + BOARD_BEHIND + 0.01);
             next[id] = on;
             if (prev[id] !== on) changed = true;
           });
@@ -249,7 +263,7 @@ const Scene = () => {
       dpr={[1, 1.5]}
       shadows
       gl={{ antialias: true, powerPreference: "high-performance" }}
-      camera={{ fov: 55, near: 0.1, far: 460, position: [0, 7, 19] }}
+      camera={{ fov: 55, near: 0.1, far: 700, position: [0, 7, 19] }}
     >
       <color attach="background" args={[pal.sky]} />
       <fog attach="fog" args={pal.fog} />
@@ -270,13 +284,37 @@ const Scene = () => {
       <Suspense fallback={null}>
         <Track pal={pal} />
         <Car pal={pal} />
-        <Cones />
         <Boards at={at} pal={pal} />
+        <Crossings />
+      </Suspense>
+      {/* model files stream in on their own, never holding up the road */}
+      <Suspense fallback={null}>
+        <Traffic />
+      </Suspense>
+      <Suspense fallback={null}>
+        <Grass tint={pal.grassTint} />
+        <Trees />
+        <Benches />
+      </Suspense>
+      {/* real sky light for reflections on paint and glass, by day only */}
+      {theme === "day" && (
+        <Suspense fallback={null}>
+          <Environment files={`${process.env.PUBLIC_URL}/hdri/day.hdr`} />
+        </Suspense>
+      )}
+      <Suspense fallback={null}>
+        <Buildings night={theme === "night"} />
+        <Planes night={theme === "night"} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <Animals />
       </Suspense>
 
       <ShadowFlags />
       <CameraRig at={at} />
       </Canvas>
+      {/* billboard faces render here, above the canvas (see boards.js) */}
+      <div className="board-layer" ref={(el) => (boardLayer.current = el)} />
     </div>
   );
 };

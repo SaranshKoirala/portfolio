@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
+import { CustomBlending, OneMinusSrcAlphaFactor, ShaderMaterial, ZeroFactor } from "three";
 import { Html } from "@react-three/drei";
 import { drive } from "../driveState";
 import {
@@ -12,6 +13,8 @@ import {
   BOARD_FADE,
   FACE_H,
   GROUND,
+  boardLayer,
+  boardHoles,
 } from "./boards";
 import { concrete } from "./textures";
 import { getFocus, setFocus, subscribeFocus } from "../focusState";
@@ -21,8 +24,8 @@ import { blip } from "../sfx";
 const INTERACTIVE = "button, a, input, textarea, select, label";
 
 // The column runs from the ground up to just inside the bottom of the face.
-// The 1.5 of overlap is hidden because projected DOM always paints over WebGL,
-// so the joint is seamless without pixel-matching anything.
+// The 1.5 of overlap is hidden behind the face (which stands in front of the
+// post), so the joint is seamless without pixel-matching anything.
 const POST_TOP = BOARD_Y - FACE_H / 2 + 1.5;
 const POST_H = POST_TOP - GROUND;
 const POST_CY = (POST_TOP + GROUND) / 2 - BOARD_Y;
@@ -33,12 +36,39 @@ const SHADOW_Y = GROUND + 0.03 - BOARD_Y;
 
 const ramp = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
+// The face's hole in the canvas: scales what's already drawn (colour and
+// alpha, premultiplied) by 1 - fade, so the DOM face behind shows through
+// exactly as much as the board has faded in — a true crossfade to the sky.
+// drei's occlude="blending" is the same idea, but sizes its hole once and
+// can't fade.
+const holeMaterial = () =>
+  new ShaderMaterial({
+    uniforms: { uFade: { value: 0 }, uOn: boardHoles },
+    vertexShader: "void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader:
+      "uniform float uFade; uniform float uOn; void main() { if (uOn < 0.5) discard; gl_FragColor = vec4(0.0, 0.0, 0.0, uFade); }",
+    transparent: true,
+    depthWrite: false,
+    blending: CustomBlending,
+    blendSrc: ZeroFactor,
+    blendDst: OneMinusSrcAlphaFactor,
+    blendSrcAlpha: ZeroFactor,
+    blendDstAlpha: OneMinusSrcAlphaFactor,
+  });
+// px of DOM → world units under <Html transform distanceFactor> (drei's ratio)
+const PX = BOARD_FACTOR / 400;
+// face plane, in front of the post (whose front face is at z 1.45), so the
+// post's top tucks behind the face instead of covering it
+const FACE_Z = 1.5;
+
 const Billboard = ({ id, at, anchor, side, pal, children }) => {
   const [focused, setFocused] = useState(getFocus() === id);
   const wrap = useRef();
   const shadowMat = useRef();
   const plinthMat = useRef();
   const postMat = useRef();
+  const hole = useRef();
+  const holeMat = useMemo(holeMaterial, []);
 
   useEffect(() => subscribeFocus((f) => setFocused(f === id)), [id]);
 
@@ -54,7 +84,11 @@ const Billboard = ({ id, at, anchor, side, pal, children }) => {
       ? 1
       : ramp((d + BOARD_AHEAD) / BOARD_FADE) *
         ramp((BOARD_BEHIND - d) / BOARD_FADE);
-    wrap.current.style.opacity = o.toFixed(3);
+    // the face itself stays solid; the hole in the canvas does the fading
+    wrap.current.style.opacity = o > 0 ? "1" : "0";
+    holeMat.uniforms.uFade.value = o;
+    // sized from the live face every frame: pages differ in height
+    hole.current.scale.set(wrap.current.offsetWidth * PX, wrap.current.offsetHeight * PX, 1);
 
     // the post, plinth and contact shadow are meshes, not DOM — fade them by
     // the same factor or the furniture pops while the face dissolves
@@ -114,12 +148,16 @@ const Billboard = ({ id, at, anchor, side, pal, children }) => {
         />
       </mesh>
 
+      <mesh ref={hole} position={[0, 0, FACE_Z]} material={holeMat} renderOrder={1}>
+        <planeGeometry />
+      </mesh>
       <Html
         transform
         distanceFactor={BOARD_FACTOR}
-        position={[0, 0, 0.1]}
+        position={[0, 0, FACE_Z]}
         zIndexRange={[8, 0]}
         pointerEvents="auto"
+        portal={boardLayer}
       >
         <div
           ref={wrap}

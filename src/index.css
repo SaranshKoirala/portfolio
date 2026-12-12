@@ -189,6 +189,20 @@
 
 .scene canvas {
   display: block;
+  /* above the board faces (they show through holes it leaves for them), and
+     transparent to the mouse so the faces stay clickable */
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* billboard faces, projected BEHIND the canvas (see boards.js) */
+.board-layer {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
 }
 
 /* content rides above the scene */
@@ -719,7 +733,7 @@ main {
    the content stands on boards in the scene.
    Flat: the same components stacked, for reduced motion or no WebGL. */
 .spacer {
-  height: 500vh;
+  height: 2083vh; /* scales with TRACK_LEN (960 → 1000vh), so the speed holds */
 }
 
 /* While driving, <main> is just scroll length sitting at z-index 10 over the

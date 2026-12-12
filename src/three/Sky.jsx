@@ -1,11 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import {
   AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,
-  Shape,
   SRGBColorSpace,
 } from "three";
 
@@ -147,154 +146,6 @@ const sunTexture = () =>
     ctx.fillRect(0, 0, s, s);
   });
 
-// ─── SKY SECRETS ────────────────────────────────────────────────────────────
-// Honk three times (or click the moon / sun) and the sky answers: a meteor
-// shower at night, a rainbow over the road by day.
-const METEORS = 7;
-
-const Meteors = ({ since }) => {
-  const group = useRef();
-
-  useFrame(() => {
-    if (!group.current) return;
-    const t = (performance.now() - since) / 1000;
-    group.current.children.forEach((m, i) => {
-      const t0 = i * 0.35; // staggered starts
-      const life = t - t0;
-      const on = life > 0 && life < 1.1;
-      m.visible = on;
-      if (!on) return;
-      const k = life / 1.1;
-      m.position.set(
-        -280 + hash(i + since) * 520 + k * 190,
-        200 - hash(i * 3 + 1) * 60 - k * 150,
-        -320 - hash(i * 7 + 2) * 120
-      );
-      m.material.opacity = k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85;
-    });
-  });
-
-  return (
-    <group ref={group}>
-      {Array.from({ length: METEORS }, (_, i) => (
-        <mesh key={i} rotation={[0, 0, -0.66]} visible={false}>
-          <planeGeometry args={[38, 1.5]} />
-          <meshBasicMaterial
-            color="#EAF2FF"
-            transparent
-            opacity={0}
-            blending={AdditiveBlending}
-            depthWrite={false}
-            fog={false}
-          />
-        </mesh>
-      ))}
-    </group>
-  );
-};
-
-// Day secret: a flock crossing the sky, wings flapping out of phase. A
-// rainbow was tried first and cut — birds belong to this world's vocabulary
-// (trees, mountains, weather) in a way a spectrum arc didn't.
-const BIRDS = 9;
-
-// Distant birds, done the way distant birds actually read: small, two-panel
-// wings with a bend at the wrist forming the classic shallow "M", and flap
-// that comes in bursts with glides between — constant maximum flapping is
-// what made the last version look like bats.
-const innerWing = (() => {
-  const sh = new Shape();
-  sh.moveTo(0, 0);
-  sh.lineTo(0.52, 0.09);
-  sh.lineTo(0.54, 0.0);
-  sh.lineTo(0.03, -0.06);
-  sh.closePath();
-  return sh;
-})();
-
-const outerWing = (() => {
-  const sh = new Shape();
-  sh.moveTo(0, 0);
-  sh.quadraticCurveTo(0.3, 0.1, 0.52, 0.02);
-  sh.quadraticCurveTo(0.28, -0.04, 0.03, -0.07);
-  sh.closePath();
-  return sh;
-})();
-
-const Birds = ({ since }) => {
-  const group = useRef();
-
-  useFrame(() => {
-    if (!group.current) return;
-    const t = (performance.now() - since) / 1000;
-    group.current.children.forEach((b, i) => {
-      const t0 = i * 0.3;
-      const life = t - t0;
-      const on = life > 0 && life < 9;
-      b.visible = on;
-      if (!on) return;
-      const k = life / 9;
-      // in front of the whole cloud deck (planes from z -200), below its mass
-      b.position.set(
-        -170 + k * 340 + hash(i + 40) * 26,
-        26 + hash(i * 5 + 9) * 18 + Math.sin(life * 1.6 + i) * 2.5,
-        -140 - hash(i * 3 + 4) * 45
-      );
-
-      // flap in bursts, glide between — the glide is what sells "bird"
-      const burst = Math.max(0, Math.sin(life * 0.9 + i * 1.3));
-      const amp = 0.14 + 0.5 * burst;
-      const ph = Math.sin(life * 9 + i * 1.9);
-      const flap = Math.sign(ph) * Math.pow(Math.abs(ph), 0.65) * amp;
-
-      for (const w of [b.children[2], b.children[3]]) {
-        w.rotation.z = 0.14 + flap; // shoulder
-        w.children[1].rotation.z = 0.1 + flap * 0.7; // wrist folds further
-      }
-      b.rotation.z = Math.cos(life * 1.6 + i) * 0.06;
-    });
-  });
-
-  return (
-    <group ref={group}>
-      {Array.from({ length: BIRDS }, (_, i) => {
-        const size = 1.7 + hash(i + 61) * 0.9;
-        return (
-          <group key={i} visible={false}>
-            <mesh rotation={[0, 0, -Math.PI / 2]} position={[0, -0.02, 0]}>
-              <coneGeometry args={[size * 0.06, size * 0.42, 5]} />
-              <meshBasicMaterial color="#2E2B38" fog={false} />
-            </mesh>
-            <mesh position={[size * 0.24, size * 0.02, 0]}>
-              <sphereGeometry args={[size * 0.055, 5, 5]} />
-              <meshBasicMaterial color="#2E2B38" fog={false} />
-            </mesh>
-            {/* wings: inner panel from the shoulder, outer folds at the wrist */}
-            {[-1, 1].map((side) => (
-              <group
-                key={side}
-                position={[side * size * 0.03, 0, 0]}
-                scale={[side, 1, 1]}
-              >
-                <mesh scale={[size, size, 1]}>
-                  <shapeGeometry args={[innerWing]} />
-                  <meshBasicMaterial color="#2E2B38" side={2} fog={false} />
-                </mesh>
-                <group position={[size * 0.52, size * 0.06, 0]}>
-                  <mesh scale={[size, size, 1]}>
-                    <shapeGeometry args={[outerWing]} />
-                    <meshBasicMaterial color="#2E2B38" side={2} fog={false} />
-                  </mesh>
-                </group>
-              </group>
-            ))}
-          </group>
-        );
-      })}
-    </group>
-  );
-};
-
 const STARS = 520;
 
 const Stars = () => {
@@ -380,16 +231,6 @@ const Clouds = () => {
 const Sky = ({ night }) => {
   const group = useRef();
   const { camera } = useThree();
-  const [skyEgg, setSkyEgg] = useState(0);
-
-  useEffect(() => {
-    const fire = () => setSkyEgg(performance.now());
-    window.addEventListener("egg:sky", fire);
-    return () => window.removeEventListener("egg:sky", fire);
-  }, []);
-
-  const wake = () => window.dispatchEvent(new CustomEvent("egg:sky"));
-
   const moon = useMemo(moonTexture, []);
   const moonGlow = useMemo(
     () => glowTexture("rgba(214,226,255,0.5)", "rgba(180,198,255,0.14)"),
@@ -420,7 +261,7 @@ const Sky = ({ night }) => {
               blending={AdditiveBlending}
             />
           </mesh>
-          <mesh position={[-161, 62, -399]} onClick={wake}>
+          <mesh position={[-161, 62, -399]}>
             <planeGeometry args={[30, 30]} />
             <meshBasicMaterial
               map={moon}
@@ -429,7 +270,6 @@ const Sky = ({ night }) => {
               fog={false}
             />
           </mesh>
-          {skyEgg > 0 && <Meteors since={skyEgg} key={`m${skyEgg}`} />}
         </>
       ) : (
         <>
@@ -443,7 +283,7 @@ const Sky = ({ night }) => {
               blending={AdditiveBlending}
             />
           </mesh>
-          <mesh position={[-146, 85, -399]} onClick={wake}>
+          <mesh position={[-146, 85, -399]}>
             <planeGeometry args={[34, 34]} />
             <meshBasicMaterial
               map={sun}
@@ -454,7 +294,6 @@ const Sky = ({ night }) => {
             />
           </mesh>
           <Clouds />
-          {skyEgg > 0 && <Birds since={skyEgg} key={`b${skyEgg}`} />}
         </>
       )}
     </group>

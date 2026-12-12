@@ -8,6 +8,9 @@ export const PALETTE = {
     hemi: { sky: "#39406E", ground: "#0D0B16", intensity: 0.75 },
     key: { intensity: 0.85, color: "#A9BCFF", position: [-18, 55, 8] },
     ground: "#15122A",
+    turf: "#3B4266", // multiplies the photo textures: moonlit and cool
+    grassTint: "#2C3352",
+    tarmac: "#55507A",
     road: "#322B63",
     dash: "#FFD23F",
     edge: "#4CC9F0",
@@ -28,6 +31,7 @@ export const PALETTE = {
     trim: "#15121F",
     post: "#544B84",
     plinth: "#3A3360",
+    water: "#1E2C55",
     shadow: 0.7,
     celestial: { color: "#DCE4FF", radius: 7 },
   },
@@ -42,6 +46,9 @@ export const PALETTE = {
     // which read as dark shapes painted on the road
     key: { intensity: 2.1, color: "#FFEFC8", position: [-16, 72, 10] },
     ground: "#5E8C4C",
+    turf: "#6AC85E", // the scan is a dry summer verge; green it up
+    grassTint: "#FFFFFF",
+    tarmac: "#D6D6DC",
     road: "#6E6A7E",
     dash: "#F2E9C8",
     edge: "#F7F6F0",
@@ -62,6 +69,7 @@ export const PALETTE = {
     trim: "#2A2733",
     post: "#9A96AE",
     plinth: "#7E7A92",
+    water: "#3D7F96",
     shadow: 0.28,
     celestial: { color: "#FFF6D0", radius: 12 },
   },

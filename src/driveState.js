@@ -3,6 +3,9 @@ import {
   hornDown,
   hornUp,
   setEngineSpeed,
+  toggleRadio,
+  skipSong,
+  nudgeVolume,
   setIgnition,
   setReverseBeep,
 } from "./sfx";
@@ -21,12 +24,14 @@ export const drive = {
   steer: 0, // smoothed -1..1 — the steering wheel, i.e. front wheel angle
   heading: 0, // radians the car is pointing off the road axis
   vel: 0, // signed road speed, world units/sec — negative is reversing
+  accel: 0, // smoothed longitudinal acceleration, units/sec² — pitches the body
   atEnd: false, // parked in the tunnel at the end of the road
   lap: 0, // completed loops
   started: false, // ignition — nothing moves until the engine is running
   turbo: false, // cheat code engaged
-  conesDown: 0, // lifetime cone casualties, for the milestone toasts
   reduced: false,
+  shake: 0, // crash jolt for the camera, decays on its own
+  fpp: false, // first-person view from the driver's seat (V toggles)
 };
 
 // Driving controls, not document controls. Up accelerates, Down reverses —
@@ -40,8 +45,15 @@ export const drive = {
 //      animation before it finished, which is why holding a key crawled.
 //   2. Key repeat only starts after the OS delay (~500ms) and then fires at a
 //      fixed rate, so motion was stuttery rather than continuous.
-const KEY_MAX = 2200; // px per second at full throttle
-const KEY_ACCEL = 7; // how quickly it reaches that, and coasts back down
+const KEY_MAX = 1875; // px per second at full throttle
+const KEY_ACCEL = 7; // autopilot's easing toward its target speed
+// Driven by hand it behaves like a car: the engine pulls hardest from rest
+// and fades toward top speed, the brakes are stronger than the engine, and
+// off the throttle it rolls on, slowed by rolling resistance and drag.
+const ENGINE = 1500; // px/s² from a standstill
+const BRAKE = 2200; // px/s², pressing against the direction of travel
+const ROLLING = 90; // px/s², always
+const DRAG = 5e-5; // × v², so it bites at speed
 
 // Steering behaves like a car, not a crab. Left/right set the front wheel
 // angle; the wheel angle sets a heading; the car then travels ALONG that
@@ -85,6 +97,13 @@ export const driveTo = (y) => {
   autoTarget = y;
 };
 
+// A collision: bounce back off whatever was hit and drop the autopilot.
+export const crash = (power = 0.5) => {
+  keyVel *= -0.35;
+  drive.shake = Math.max(drive.shake, power);
+  autoTarget = null;
+};
+
 const flat = () => {
   if (drive.reduced) return true;
   try {
@@ -96,9 +115,9 @@ const flat = () => {
 };
 
 if (typeof window !== "undefined" && !flat()) {
-  // The wheel no longer drives the car — arrows are the controls. The one
+  // The wheel no longer drives the car — WASD are the controls. The one
   // exception is reading a long focused board, which scrolls its own body.
-  // Touch stays free: a phone has no arrow keys.
+  // Touch stays free: a phone has no keyboard.
   window.addEventListener(
     "wheel",
     (e) => {
@@ -112,23 +131,32 @@ if (typeof window !== "undefined" && !flat()) {
   const setKey = (e, down) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (editable(e.target)) return; // the contact form keeps its own arrows
-    if (down && e.key.startsWith("Arrow")) autoTarget = null;
-    if (e.key === "ArrowUp") {
+    // WASD by physical key so it works on any keyboard layout; the arrows
+    // are the radio's: ↑/↓ volume, ←/→ previous/next song
+    const control = { KeyW: "up", KeyS: "down", KeyA: "left", KeyD: "right" }[e.code];
+    const radioKey = {
+      ArrowUp: () => nudgeVolume(1),
+      ArrowDown: () => nudgeVolume(-1),
+      ArrowLeft: () => skipSong(-1),
+      ArrowRight: () => skipSong(1),
+      KeyM: toggleRadio,
+    }[e.key.startsWith("Arrow") ? e.key : e.code];
+    if (radioKey) {
+      e.preventDefault(); // or the arrows scroll the page, i.e. drive the car
+      const text = down && !e.repeat && radioKey();
+      // in the driver's seat the dash LCD shows it; volume only toasts outside
+      if (text && !(drive.fpp && text.startsWith("🔊")))
+        window.dispatchEvent(new CustomEvent("egg:toast", { detail: { text } }));
+    } else if (control) {
       e.preventDefault();
-      held.up = down;
-    } else if (e.key === "ArrowDown") {
-      e.preventDefault();
-      held.down = down;
-    } else if (e.key === "ArrowLeft") {
-      e.preventDefault();
-      held.left = down;
-    } else if (e.key === "ArrowRight") {
-      e.preventDefault();
-      held.right = down;
+      if (down) autoTarget = null;
+      held[control] = down;
     } else if (e.key === "h" || e.key === "H") {
       if (down && !e.repeat) hornDown();
       if (!down) hornUp();
-    } else if (e.key === "s" || e.key === "S") {
+    } else if (e.key === "v" || e.key === "V") {
+      if (down && !e.repeat) drive.fpp = !drive.fpp;
+    } else if (e.key === "e" || e.key === "E") {
       if (down && !e.repeat) {
         drive.started = !drive.started;
         setIgnition(drive.started);
@@ -198,7 +226,10 @@ if (typeof window !== "undefined") {
     const zNow = -drive.progress * TRACK_LEN;
     const velRaw = -(zNow - lastZ) / Math.max(dt, 1e-4);
     lastZ = zNow;
+    const velBefore = vel;
     vel += (velRaw - vel) * Math.min(dt * VEL_EASE, 1);
+    const accelRaw = (vel - velBefore) / Math.max(dt, 1e-4);
+    drive.accel += (accelRaw - drive.accel) * Math.min(dt * 8, 1);
 
     // the wheels follow the key
     const steerDir = parked ? 0 : (held.right ? 1 : 0) - (held.left ? 1 : 0);
@@ -243,9 +274,23 @@ if (typeof window !== "undefined") {
     }
     drive.turbo = now < turboUntil;
     if (autoTarget === null) {
-      const boost = drive.turbo ? 1.85 : 1;
-      const targetVel = dir * (dir < 0 ? KEY_MAX * 0.55 : KEY_MAX * boost);
-      keyVel += (targetVel - keyVel) * Math.min(dt * KEY_ACCEL, 1);
+      const top = KEY_MAX * (drive.turbo ? 1.85 : 1);
+      const back = KEY_MAX * 0.55; // reverse is geared low
+      const moving = Math.sign(keyVel);
+      if (dir !== 0 && moving !== 0 && dir !== moving) {
+        // braking: stop first, only then will it go the other way
+        const next = keyVel + dir * BRAKE * dt;
+        keyVel = Math.sign(next) === moving ? next : 0;
+      } else if (dir !== 0) {
+        const limit = dir > 0 ? top : back;
+        const pull = ENGINE * (dir > 0 ? 1 : 0.6) * Math.max(0, 1 - (keyVel * dir) / limit);
+        keyVel += dir * pull * dt;
+        // over the limit (turbo ran out): settle back like coasting
+        if (keyVel * dir > limit) keyVel -= dir * Math.min(keyVel * dir - limit, (ROLLING + DRAG * limit * limit) * dt);
+      } else if (moving !== 0) {
+        const slow = (ROLLING + DRAG * keyVel * keyVel) * dt;
+        keyVel = Math.abs(keyVel) > slow ? keyVel - moving * slow : 0;
+      }
     }
     if (Math.abs(keyVel) > 1) {
       // instant, or scroll-behavior: smooth turns every frame into its own
@@ -287,10 +332,12 @@ if (typeof window !== "undefined") {
     drive.speed = drive.reduced ? 0 : Math.min(velocity * 4, 240);
 
     drive.vel = vel;
+    drive.shake *= 1 - Math.min(dt * 3.5, 1);
 
     // the engine drone used to be driven from the HUD component; the HUD is
     // gone, so the drive loop feeds it directly (no-op while muted)
-    setEngineSpeed(drive.speed / 240, vel < -1.5);
+    const load = autoTarget !== null ? 0.6 : dir !== 0 && dir === Math.sign(keyVel) ? 1 : 0;
+    setEngineSpeed(drive.speed / 240, vel < -1.5, load, drive.fpp);
     setReverseBeep(!drive.reduced && vel < -4);
 
     listeners.forEach((fn) => fn(drive));

@@ -1,9 +1,42 @@
 import React, { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { Object3D } from "three";
+import { useTexture } from "@react-three/drei";
+import {
+  AdditiveBlending,
+  BackSide,
+  BoxGeometry,
+  CatmullRomCurve3,
+  Color,
+  CylinderGeometry,
+  DoubleSide,
+  Object3D,
+  Path,
+  PlaneGeometry,
+  RepeatWrapping,
+  ShaderMaterial,
+  Shape,
+  SphereGeometry,
+  TubeGeometry,
+  Vector3,
+} from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils";
 import { drive } from "../driveState";
-import { ROAD_W, TRACK_LEN, zAt } from "./constants";
-import { asphalt, grass, bark, leaf, concrete } from "./textures";
+import {
+  ROAD_W,
+  TRACK_LEN,
+  zAt,
+  recycle,
+  hash,
+  START_TUNNEL,
+  CROSSINGS,
+  groundY,
+  GROUND as LAND,
+  RIVER_Z,
+  RIVER_W,
+  WATER_Y,
+} from "./constants";
+import { grass, concrete } from "./textures";
+import { usePbr } from "./Nature";
 
 const GROUND = -0.36;
 
@@ -21,30 +54,11 @@ const POLE_GAP = 42;
 const POLES = Math.ceil(SPAN / POLE_GAP);
 const RAIL_GAP = 14;
 const RAILS = Math.ceil(SPAN / RAIL_GAP);
-const TREE_GAP = 34;
-const TREES = Math.ceil(SPAN / TREE_GAP);
 
 // z of tile i, tiled continuously around the car. Fine for identical objects
 // — every one shifts by a gap at once and you cannot tell them apart.
 const tileZ = (i, gap, carZ) =>
   Math.ceil((carZ + BEHIND) / gap) * gap - i * gap;
-
-// Anything that varies per item needs a ring buffer instead: the object keeps
-// its own identity and only jumps once it is safely behind the camera. With
-// tileZ, every tree changed shape and every lamp swapped sides simultaneously
-// each time you travelled one gap.
-const CAM_TRAIL = 34; // camera rides 19 behind the car; clear it comfortably
-
-const recycle = (obj, ring, carZ) => {
-  let guard = 0;
-  while (obj.position.z > carZ + CAM_TRAIL && guard++ < 40) obj.position.z -= ring;
-  while (obj.position.z < carZ + CAM_TRAIL - ring && guard++ < 80) obj.position.z += ring;
-};
-
-const hash = (i) => {
-  const s = Math.sin(i * 78.233 + 12.9898) * 43758.5453;
-  return s - Math.floor(s);
-};
 
 const Dashes = ({ colour }) => {
   const mesh = useRef();
@@ -53,7 +67,10 @@ const Dashes = ({ colour }) => {
   useFrame(() => {
     const carZ = zAt(drive.progress);
     for (let i = 0; i < DASHES; i++) {
-      dummy.position.set(0, 0.012, tileZ(i, DASH_GAP, carZ));
+      const z = tileZ(i, DASH_GAP, carZ);
+      dummy.position.set(0, 0.012, z);
+      // no centre line across a zebra
+      dummy.scale.setScalar(CROSSINGS.some((c) => Math.abs(c - z) < 8) ? 0 : 1);
       dummy.updateMatrix();
       mesh.current.setMatrixAt(i, dummy.matrix);
     }
@@ -104,89 +121,58 @@ const Guardrail = ({ colour, side }) => {
   );
 };
 
-const Trees = ({ trunk, canopy, canopyAlt }) => {
-  const group = useRef();
-
-  useFrame(() => {
-    const carZ = zAt(drive.progress);
-    group.current.children.forEach((tree) =>
-      recycle(tree, TREES * TREE_GAP, carZ)
-    );
+// Light in night air: brightest at the lantern, gone by the ground, and
+// thinning toward the shaft's edges (where you look through less of it), so
+// it never shows a hard outline. Additive, like real scattered light.
+const FADE_GLSL = `float distFade = 1.0 - smoothstep(40.0, 190.0, vDist);`;
+const lightMaterial = (colour, opacity, fragment) =>
+  new ShaderMaterial({
+    uniforms: { uColour: { value: new Color(colour) }, uOpacity: { value: opacity } },
+    vertexShader: `
+      varying vec2 vUv; varying vec3 vNormal; varying vec3 vView; varying float vDist;
+      void main() {
+        vUv = uv;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vNormal = normalize(normalMatrix * normal);
+        vView = normalize(-mv.xyz);
+        vDist = length(mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform vec3 uColour; uniform float uOpacity;
+      varying vec2 vUv; varying vec3 vNormal; varying vec3 vView; varying float vDist;
+      void main() { ${FADE_GLSL} ${fragment} }`,
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    side: DoubleSide,
   });
 
-  return (
-    <group ref={group}>
-      {Array.from({ length: TREES }, (_, i) => {
-        const side = i % 2 ? 1 : -1;
-        const out = ROAD_W / 2 + 12 + hash(i) * 26;
-        const h = 4 + hash(i + 7) * 4;
-        const fir = hash(i + 11) > 0.42;
-        const leafColour = hash(i + 31) > 0.5 ? canopy : canopyAlt;
-        const lean = (hash(i + 23) - 0.5) * 0.12;
-        return (
-          <group
-            key={i}
-            position={[side * out, 0, -i * TREE_GAP]}
-            rotation={[0, hash(i) * 6, lean]}
-          >
-            <mesh position={[0, h * 0.3, 0]}>
-              <cylinderGeometry args={[0.16, 0.34, h * 0.62, 6]} />
-              <meshStandardMaterial
-                color={trunk}
-                map={bark(2, 2)}
-                roughness={1}
-                flatShading
-              />
-            </mesh>
-
-            {fir ? (
-              // three tapering skirts read as a conifer; one cone reads as a party hat
-              [0, 1, 2].map((k) => (
-                <mesh key={k} position={[0, h * (0.6 + k * 0.26), 0]}>
-                  <coneGeometry
-                    args={[(2.1 - k * 0.55) * (0.8 + hash(i + k) * 0.4), h * 0.5, 7]}
-                  />
-                  <meshStandardMaterial
-                    color={leafColour}
-                    map={leaf(2, 2)}
-                    roughness={1}
-                    flatShading
-                  />
-                </mesh>
-              ))
-            ) : (
-              // broadleaf: overlapping lumps rather than one smooth ball
-              [
-                [0, h * 0.82, 0, 1],
-                [0.7, h * 0.7, 0.4, 0.72],
-                [-0.6, h * 0.74, -0.35, 0.66],
-              ].map(([dx, dy, dz, r], k) => (
-                <mesh key={k} position={[dx, dy, dz]}>
-                  <icosahedronGeometry args={[(1.5 + hash(i + k) * 0.7) * r, 0]} />
-                  <meshStandardMaterial
-                    color={leafColour}
-                    map={leaf(2, 2)}
-                    roughness={1}
-                    flatShading
-                  />
-                </mesh>
-              ))
-            )}
-          </group>
-        );
-      })}
-    </group>
-  );
-};
-
-const StreetLights = ({ pole, bulb, lit }) => {
+const StreetLights = ({ pole, bulb, lit, spans }) => {
   const group = useRef();
+  const [beam, pool] = useMemo(
+    () => [
+      lightMaterial(bulb, 0.16, `
+        float facing = abs(dot(normalize(vNormal), vView));
+        float a = uOpacity * pow(vUv.y, 2.2) * pow(facing, 2.5) * distFade;
+        gl_FragColor = vec4(uColour * a, 1.0);`),
+      lightMaterial(bulb, 0.32, `
+        float r = length(vUv - 0.5) * 2.0;
+        float a = uOpacity * pow(1.0 - smoothstep(0.0, 1.0, r), 2.0) * distFade;
+        gl_FragColor = vec4(uColour * a, 1.0);`),
+    ],
+    [bulb]
+  );
 
   useFrame(() => {
     const carZ = zAt(drive.progress);
-    group.current.children.forEach((lamp) =>
-      recycle(lamp, POLES * POLE_GAP, carZ)
-    );
+    group.current.children.forEach((lamp) => {
+      recycle(lamp, POLES * POLE_GAP, carZ);
+      // the arm would poke through the tunnel wall
+      lamp.visible = !spans.some(
+        ([a, b]) => lamp.position.z < a + 4 && lamp.position.z > b - 4
+      );
+    });
   });
 
   return (
@@ -244,33 +230,23 @@ const StreetLights = ({ pole, bulb, lit }) => {
 
             {lit && (
               <>
-                {/* Downlight: a cone's apex is already at +Y, so it widens
-                    downward on its own. The old PI turn about X inverted it
-                    and the light flared up into the sky. */}
-                <mesh position={[-side * REACH, (TOP - 0.5 + GROUND) / 2, 0]}>
-                  <coneGeometry
-                    args={[2.7, TOP - 0.5 - GROUND, 20, 1, true]}
-                  />
-                  <meshBasicMaterial
-                    color={bulb}
-                    transparent
-                    opacity={0.05}
-                    depthWrite={false}
-                    side={2}
-                  />
-                </mesh>
-                {/* pool it throws on the tarmac */}
+                {/* Downlight: a soft shaft, not a solid cone. Its apex is at +Y
+                    already, so it widens downward on its own. */}
                 <mesh
-                  position={[-side * REACH, GROUND + 0.02, 0]}
-                  rotation={[-Math.PI / 2, 0, 0]}
+                  position={[-side * REACH, (TOP - 0.5 + 0.02) / 2, 0]}
+                  material={beam}
+                  userData={{ noCast: true }}
                 >
-                  <circleGeometry args={[2.9, 24]} />
-                  <meshBasicMaterial
-                    color={bulb}
-                    transparent
-                    opacity={0.07}
-                    depthWrite={false}
-                  />
+                  <coneGeometry args={[2.8, TOP - 0.5 - 0.02, 24, 1, true]} />
+                </mesh>
+                {/* pool it throws on the tarmac, fading out from the centre */}
+                <mesh
+                  position={[-side * REACH, 0.02, 0]}
+                  rotation={[-Math.PI / 2, 0, 0]}
+                  material={pool}
+                  userData={{ noCast: true }}
+                >
+                  <circleGeometry args={[3.4, 32]} />
                 </mesh>
               </>
             )}
@@ -316,79 +292,8 @@ const Hills = ({ colour }) => {
 // stuck to the road. Static, every mark is world-fixed and scrolls past.
 const ROAD_LEN = TRACK_LEN + 840;
 const ROAD_MID = -TRACK_LEN / 2;
-
-// low shrubs between the guardrail and the tree line
-const BUSH_GAP = 15;
-const BUSHES = Math.ceil(SPAN / BUSH_GAP);
-
-const Bushes = ({ pal }) => {
-  const group = useRef();
-
-  useFrame(() => {
-    const carZ = zAt(drive.progress);
-    group.current.children.forEach((b) =>
-      recycle(b, BUSHES * BUSH_GAP, carZ)
-    );
-  });
-
-  return (
-    <group ref={group}>
-      {Array.from({ length: BUSHES }, (_, i) => {
-        const side = i % 2 ? 1 : -1;
-        const out = ROAD_W / 2 + 3.6 + hash(i + 7) * 5;
-        const r = 0.5 + hash(i + 17) * 0.7;
-        const colour = hash(i + 27) > 0.5 ? pal.canopy : pal.canopyAlt;
-        return (
-          <group key={i} position={[side * out, -0.36, -i * BUSH_GAP]}>
-            <mesh position={[0, r * 0.55, 0]}>
-              <icosahedronGeometry args={[r, 0]} />
-              <meshStandardMaterial color={colour} map={leaf(1, 1)} roughness={1} flatShading />
-            </mesh>
-            <mesh position={[r * 0.8, r * 0.4, 0.2]}>
-              <icosahedronGeometry args={[r * 0.7, 0]} />
-              <meshStandardMaterial color={colour} map={leaf(1, 1)} roughness={1} flatShading />
-            </mesh>
-          </group>
-        );
-      })}
-    </group>
-  );
-};
-
-// the odd boulder on the verge
-const ROCK_GAP = 57;
-const ROCKS = Math.ceil(SPAN / ROCK_GAP);
-
-const Rocks = ({ pal }) => {
-  const group = useRef();
-
-  useFrame(() => {
-    const carZ = zAt(drive.progress);
-    group.current.children.forEach((b) =>
-      recycle(b, ROCKS * ROCK_GAP, carZ)
-    );
-  });
-
-  return (
-    <group ref={group}>
-      {Array.from({ length: ROCKS }, (_, i) => {
-        const side = i % 2 ? 1 : -1;
-        const out = ROAD_W / 2 + 6 + hash(i + 9) * 22;
-        const r = 0.4 + hash(i + 19) * 0.8;
-        return (
-          <mesh
-            key={i}
-            position={[side * out, r * 0.4 - 0.36, -i * ROCK_GAP]}
-            rotation={[hash(i) * 3, hash(i + 5) * 3, 0]}
-          >
-            <dodecahedronGeometry args={[r, 0]} />
-            <meshStandardMaterial color={pal.rock} roughness={1} flatShading />
-          </mesh>
-        );
-      })}
-    </group>
-  );
-};
+const SLICES = Math.round(ROAD_LEN / 8);
+const LAND_W = 600; // wide enough that the hills never show an edge
 
 // The loop's seam, made into a place: an arched tunnel portal at the end of
 // the road. The car visibly crosses the face just before the veil completes,
@@ -515,44 +420,326 @@ const Tunnel = ({ pal }) => {
   );
 };
 
+// A drive-through tunnel under a grassy mound.
+const BORE = START_TUNNEL[0] - START_TUNNEL[1];
+const ARCH = 8; // radius = half the opening
+const JAMB = 4.5; // straight wall below the arch spring line
+const FACE_H = 17;
+const FACE_W = 34;
+
+const portalShape = (() => {
+  const s = new Shape();
+  s.moveTo(-FACE_W / 2, 0);
+  s.lineTo(FACE_W / 2, 0);
+  s.lineTo(FACE_W / 2, FACE_H);
+  s.lineTo(-FACE_W / 2, FACE_H);
+  s.closePath();
+  const hole = new Path();
+  hole.moveTo(-ARCH, 0);
+  hole.lineTo(-ARCH, JAMB);
+  hole.absarc(0, JAMB, ARCH, Math.PI, 0, true);
+  hole.lineTo(ARCH, 0);
+  hole.closePath();
+  s.holes.push(hole);
+  return s;
+})();
+
+// One drive-through tunnel, behind the start line: you set off out of it,
+// and after the end tunnel's wrap you come out of it again. Between the
+// boards there is always one in view, and the boards are DOM painted over
+// the canvas — a hill in front of one could never actually hide it.
+// [entry z, exit z]
+const SPANS = [START_TUNNEL];
+
+const DriveTunnel = ({ pal, z }) => {
+  const wall = (
+    <meshStandardMaterial color={pal.plinth} map={concrete(2, 2)} roughness={0.95} />
+  );
+  const lining = <meshStandardMaterial color="#2A2636" roughness={1} side={DoubleSide} />;
+  return (
+    <group position={[0, GROUND, z]}>
+      {/* the hill it runs through */}
+      <mesh position={[0, 0, -BORE / 2]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[16, 16, BORE, 24, 1, true, Math.PI / 2, Math.PI]} />
+        <meshStandardMaterial color={pal.ground} map={grass(8, 4)} roughness={1} side={DoubleSide} />
+      </mesh>
+      {/* portals, both ends */}
+      {[0, -BORE].map((pz) => (
+        <mesh key={pz} position={[0, 0, pz - 1.2]}>
+          <extrudeGeometry args={[portalShape, { depth: 2.4, bevelEnabled: false }]} />
+          {wall}
+        </mesh>
+      ))}
+      {[0, -BORE].map((pz) => (
+        <mesh key={`r${pz}`} position={[0, JAMB, pz + (pz ? -1.25 : 1.25)]}>
+          <torusGeometry args={[ARCH, 0.45, 8, 28, Math.PI]} />
+          <meshStandardMaterial color={pal.pole} roughness={0.8} />
+        </mesh>
+      ))}
+      {/* bore: straight walls, then the vault */}
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[side * ARCH, JAMB / 2, -BORE / 2]}>
+          <boxGeometry args={[0.2, JAMB, BORE]} />
+          {lining}
+        </mesh>
+      ))}
+      <mesh position={[0, JAMB, -BORE / 2]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[ARCH, ARCH, BORE, 24, 1, true, Math.PI / 2, Math.PI]} />
+        {lining}
+      </mesh>
+      {/* sodium strips down the crown */}
+      {Array.from({ length: 6 }, (_, k) => (
+        <mesh key={`l${k}`} position={[0, JAMB + ARCH - 0.3, -3 - k * 6]}>
+          <boxGeometry args={[1.6, 0.12, 0.5]} />
+          <meshBasicMaterial color="#FFE2A0" />
+        </mesh>
+      ))}
+    </group>
+  );
+};
+
+// ── River and bridge ──────────────────────────────────────────────────────
+// The valley is carved into groundY; this is the water in it, rippling
+// downstream, and the bridge that carries the road over.
+const SPAN_LEN = 2 * RIVER_W + 10;
+
+// The water moves two ways: the ripple map streams downstream (and drifts
+// across a little), and the surface itself swells in slow waves, with the
+// normals bent to match so the light slides over them.
+const waterTime = { value: 0 };
+const waveWater = (shader) => {
+  shader.uniforms.uTime = waterTime;
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", "#include <common>\nuniform float uTime;")
+    .replace(
+      "#include <beginnormal_vertex>",
+      `float wa = position.x * 0.45 + uTime * 1.6;
+      float wb = position.y * 1.1 - uTime * 1.2 + position.x * 0.2;
+      vec3 objectNormal = normalize(vec3(-(cos(wa) * 0.45 * 0.07 + cos(wb) * 0.2 * 0.04), -cos(wb) * 1.1 * 0.04, 1.0));
+      #ifdef USE_TANGENT
+      vec3 objectTangent = vec3(tangent.xyz);
+      #endif`
+    )
+    .replace(
+      "#include <begin_vertex>",
+      "vec3 transformed = vec3(position.xy, position.z + sin(wa) * 0.07 + sin(wb) * 0.04);"
+    );
+};
+
+// A wooden jetty out from the bank, and a rowing boat tied up alongside it,
+// bobbing on the swell. Built once from merged boxes and a shaped hull.
+const JETTY_X = ROAD_W / 2 + 14;
+const BOAT_S = 1.5; // boat scale
+const BOAT_X = JETTY_X + 1.95; // alongside, clear of the posts
+const DECK_Y = WATER_Y + 0.55;
+const Jetty = () => {
+  const boat = useRef();
+  const parts = useMemo(() => {
+    // the jetty starts where the bank reaches deck height, runs out over water
+    let shore = RIVER_W;
+    while (shore < RIVER_W + 12 && groundY(JETTY_X, RIVER_Z + shore) < DECK_Y) shore += 0.25;
+    const end = RIVER_W - 2; // well out over the water
+    const from = shore + 1.2;
+    const planks = [];
+    for (let z = end; z < from; z += 0.26) {
+      const g = new BoxGeometry(1.6, 0.06, 0.22);
+      g.translate(0, DECK_Y, z);
+      planks.push(g);
+    }
+    [-0.7, 0.7].forEach((x) => {
+      const g = new BoxGeometry(0.1, 0.14, from - end);
+      g.translate(x, DECK_Y - 0.1, (from + end) / 2);
+      planks.push(g);
+    });
+    const posts = [];
+    for (let z = end; z < shore; z += 2) {
+      [-0.75, 0.75].forEach((x) => {
+        const top = DECK_Y + (z === end || z === end + 4 ? 0.5 : 0.02); // mooring bollards
+        const g = new CylinderGeometry(0.08, 0.09, top + 4.4, 8);
+        g.translate(x, (top - 4.4) / 2, z);
+        posts.push(g);
+      });
+    }
+
+    // hull: the lower half of a sphere, stretched long, pinched to a bow at
+    // -z and swept up there, open on top
+    const L = 1.7;
+    const hull = new SphereGeometry(1, 28, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
+    const shape = (x, y, z) => {
+      const bow = Math.max(0, -z) ** 2;
+      return [x * 0.62 * (1 - 0.8 * bow), y * 0.42 + 0.14 * bow * (1 + y), z * L];
+    };
+    const pos = hull.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const [x, y, z] = shape(pos.getX(i), pos.getY(i), pos.getZ(i));
+      pos.setXYZ(i, x, y, z);
+    }
+    hull.computeVertexNormals();
+    const rim = new TubeGeometry(
+      new CatmullRomCurve3(
+        Array.from({ length: 40 }, (_, k) => {
+          const a = (k / 40) * Math.PI * 2;
+          return new Vector3(...shape(Math.cos(a), 0, Math.sin(a)));
+        }),
+        true
+      ),
+      80,
+      0.035,
+      6,
+      true
+    );
+    const seats = mergeGeometries(
+      [[-0.6, 0.9], [0.5, 1.05]].map(([z, w]) => {
+        const g = new BoxGeometry(w, 0.05, 0.26);
+        g.translate(0, -0.12, z);
+        return g;
+      })
+    );
+    const oars = mergeGeometries(
+      [-0.22, 0.22].map((x) => {
+        const g = new CylinderGeometry(0.025, 0.025, 2.4, 6);
+        g.rotateX(Math.PI / 2 - 0.05);
+        g.translate(x, -0.16, 0.1);
+        return g;
+      })
+    );
+    // mooring lines: bow and stern up to the two bollards, sagging
+    const bz = end + 1.5;
+    const line = (from, to) => {
+      const mid = from.clone().lerp(to, 0.5);
+      mid.y -= 0.25;
+      return new TubeGeometry(new CatmullRomCurve3([from, mid, to]), 16, 0.02, 5);
+    };
+    const rope = mergeGeometries([
+      line(new Vector3(BOAT_X - 0.1, WATER_Y + 0.55, bz - L * BOAT_S + 0.3), new Vector3(JETTY_X + 0.75, DECK_Y + 0.45, end)),
+      line(new Vector3(BOAT_X - 0.3, WATER_Y + 0.45, bz + L * BOAT_S - 0.4), new Vector3(JETTY_X + 0.75, DECK_Y + 0.45, end + 4)),
+    ]);
+    return { deck: mergeGeometries(planks), posts: mergeGeometries(posts), hull, rim, seats, oars, rope, bz };
+  }, []);
+
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime;
+    const b = boat.current;
+    b.position.y = WATER_Y + 0.38 + Math.sin(t * 1.4) * 0.035;
+    b.rotation.set(Math.sin(t * 0.8 + 1) * 0.02, Math.sin(t * 0.3) * 0.02, Math.sin(t * 1.1) * 0.035);
+  });
+
+  const wood = <meshStandardMaterial color="#6E4A2E" roughness={0.9} />;
+  return (
+    <group>
+      <group position-x={JETTY_X}>
+        <mesh geometry={parts.deck} castShadow receiveShadow>
+          {wood}
+        </mesh>
+        <mesh geometry={parts.posts} castShadow>
+          <meshStandardMaterial color="#4A3322" roughness={0.95} />
+        </mesh>
+      </group>
+      <mesh geometry={parts.rope}>
+        <meshStandardMaterial color="#C9B98F" roughness={1} />
+      </mesh>
+      <group ref={boat} position={[BOAT_X, WATER_Y + 0.38, parts.bz]} scale={BOAT_S}>
+        {/* painted outside, bare wood inside */}
+        <mesh geometry={parts.hull} castShadow>
+          <meshStandardMaterial color="#2F5D8A" roughness={0.6} />
+        </mesh>
+        <mesh geometry={parts.hull}>
+          <meshStandardMaterial color="#8A5A33" roughness={0.9} side={BackSide} />
+        </mesh>
+        <mesh geometry={parts.rim}>
+          <meshStandardMaterial color="#EDE6D6" roughness={0.6} />
+        </mesh>
+        <mesh geometry={parts.seats}>{wood}</mesh>
+        <mesh geometry={parts.oars}>
+          <meshStandardMaterial color="#A57A4C" roughness={0.8} />
+        </mesh>
+      </group>
+    </group>
+  );
+};
+
+const River = ({ pal }) => {
+  const ripples = useTexture(`${process.env.PUBLIC_URL}/textures/water_nor.jpg`);
+  useMemo(() => {
+    ripples.wrapS = ripples.wrapT = RepeatWrapping;
+    ripples.repeat.set(60, 3);
+  }, [ripples]);
+  useFrame(({ clock }, dt) => {
+    ripples.offset.x += dt * 0.12; // downstream
+    ripples.offset.y = Math.sin(clock.elapsedTime * 0.35) * 0.06;
+    waterTime.value = clock.elapsedTime;
+  });
+
+  const wall = <meshStandardMaterial color={pal.plinth} map={concrete(2, 2)} roughness={0.95} />;
+  const deckH = 1.1;
+  return (
+    <group position={[0, 0, RIVER_Z]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, WATER_Y, 0]} receiveShadow>
+        {/* out to where the banks climb above the water line */}
+        <planeGeometry args={[LAND_W, 2 * RIVER_W + 12, 200, 14]} />
+        <meshStandardMaterial
+          color={pal.water}
+          normalMap={ripples}
+          normalScale={[0.8, 0.8]}
+          roughness={0.1}
+          metalness={0.2}
+          onBeforeCompile={waveWater}
+        />
+      </mesh>
+      <Jetty />
+      {/* deck under the tarmac, its edge beams and parapets */}
+      <mesh position={[0, -0.5 - deckH / 2, 0]}>
+        <boxGeometry args={[ROAD_W + 1.4, deckH, SPAN_LEN]} />
+        {wall}
+      </mesh>
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[side * (ROAD_W / 2 + 0.45), 0.1, 0]}>
+          <boxGeometry args={[0.5, 0.7, SPAN_LEN]} />
+          {wall}
+        </mesh>
+      ))}
+      {/* two piers standing in the water */}
+      {[-RIVER_W / 2, RIVER_W / 2].map((z) => (
+        <mesh key={z} position={[0, (WATER_Y - 2.5 - 0.5 - deckH) / 2, z]}>
+          <boxGeometry args={[ROAD_W - 1, -WATER_Y + 2.5 - 0.5 - deckH, 1.4]} />
+          {wall}
+        </mesh>
+      ))}
+    </group>
+  );
+};
+
 const Track = ({ pal }) => {
+  const spans = SPANS;
+  // photo-scanned PBR sets (Poly Haven), tiled every few metres
+  const turf = usePbr("grass", LAND_W / 7, ROAD_LEN / 7);
+  // the land: flat by the road, rolling into hills either side
+  const land = useMemo(() => {
+    const g = new PlaneGeometry(LAND_W, ROAD_LEN, 150, Math.round(ROAD_LEN / 4));
+    g.rotateX(-Math.PI / 2);
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      pos.setY(i, groundY(pos.getX(i), pos.getZ(i) + ROAD_MID) - LAND);
+    }
+    g.computeVertexNormals();
+    return g;
+  }, []);
+  const tarmac = usePbr("asphalt", ROAD_W / 6.5, ROAD_LEN / 6.5);
   return (
     <>
       <group>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.36, ROAD_MID]}>
-          <planeGeometry args={[340, ROAD_LEN]} />
-          <meshStandardMaterial
-            color={pal.ground}
-            map={grass(46, 240)}
-            roughness={1}
-          />
+        {/* receivers only: as casters they were 160k triangles redrawn into
+            the shadow map every frame, for hills too far off to shade */}
+        <mesh geometry={land} position={[0, LAND, ROAD_MID]} userData={{ noCast: true }}>
+          <meshStandardMaterial color={pal.turf} {...turf} />
         </mesh>
 
-        <mesh position={[0, -0.25, ROAD_MID]}>
-          <boxGeometry args={[ROAD_W, 0.5, ROAD_LEN]} />
-          <meshStandardMaterial
-            color={pal.road}
-            map={asphalt(2, 195)}
-            roughness={0.85}
-          />
+        <mesh position={[0, -0.25, ROAD_MID]} userData={{ noCast: true }}>
+          {/* cut along its length: one 2km sliver triangle loses depth
+              precision and bleeds through whatever is in front of it */}
+          <boxGeometry args={[ROAD_W, 0.5, ROAD_LEN, 1, 1, SLICES]} />
+          <meshStandardMaterial color={pal.tarmac} {...tarmac} />
         </mesh>
-
-        {/* wheel tracks polished into the tarmac */}
-        {[-1, 1].map((side) => (
-          <mesh
-            key={`wear${side}`}
-            position={[side * (ROAD_W / 4), 0.03, ROAD_MID]}
-          >
-            {/* clear of the tarmac: a coplanar face z-fights into stipple */}
-            <boxGeometry args={[2.1, 0.012, ROAD_LEN]} />
-            <meshStandardMaterial
-              color={pal.wear}
-              roughness={0.6}
-              transparent
-              opacity={0.35}
-            />
-          </mesh>
-        ))}
 
         {/* hard shoulder either side of the running lanes */}
         {[-1, 1].map((side) => (
@@ -560,19 +747,20 @@ const Track = ({ pal }) => {
             key={side}
             position={[side * (ROAD_W / 2 - 0.35), 0.02, ROAD_MID]}
           >
-            <boxGeometry args={[0.16, 0.04, ROAD_LEN]} />
+            <boxGeometry args={[0.16, 0.04, ROAD_LEN, 1, 1, SLICES]} />
             <meshBasicMaterial color={pal.edge} />
           </mesh>
         ))}
       </group>
 
+      <River pal={pal} />
       <Hills colour={pal.hill} />
       <Tunnel pal={pal} />
-      <Bushes pal={pal} />
-      <Rocks pal={pal} />
+      {spans.map(([z]) => (
+        <DriveTunnel key={z} pal={pal} z={z} />
+      ))}
       <Dashes colour={pal.dash} />
-      <StreetLights pole={pal.pole} bulb={pal.bulb} lit={pal.bulbLit} />
-      <Trees trunk={pal.trunk} canopy={pal.canopy} canopyAlt={pal.canopyAlt} />
+      <StreetLights pole={pal.pole} bulb={pal.bulb} lit={pal.bulbLit} spans={spans} />
       {[-1, 1].map((side) => (
         <Guardrail key={side} colour={pal.rail} side={side} />
       ))}

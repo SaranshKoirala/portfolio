@@ -1,4 +1,4 @@
-import { ROAD_W } from "./constants";
+import { ROAD_W, TRACK_LEN } from "./constants";
 
 // Where each board stands. `side` is -1 for the left verge, +1 for the right.
 // `at` is filled in by measuring the matching scroll spacer, so the board is
@@ -21,7 +21,7 @@ export const GROUND = -0.36;
 // Picking BOARD_Y and BOARD_X by hand, independently of how big the face
 // actually resolves to, is how the panel ended up sitting 1.7 units off the
 // ground with no room for a pole to show.
-export const BOARD_FACTOR = 10;
+export const BOARD_FACTOR = 8;
 const WORLD_PER_PX = 0.002516 * BOARD_FACTOR;
 
 export const FACE_PX_W = 880;
@@ -50,6 +50,15 @@ export const BOARD_LEAD = 32;
 // BOARD_BEHIND - BOARD_FADE must exceed (BOARD_LEAD + 19) / TRACK_LEN, the
 // point at which the board passes the camera. Then the fade-out happens
 // entirely behind you and is never seen; only the approach fade is visible.
-export const BOARD_AHEAD = 0.15;
-export const BOARD_BEHIND = 0.2;
-export const BOARD_FADE = 0.07;
+// Set in world units, so they hold whatever the road length.
+export const BOARD_AHEAD = 72 / TRACK_LEN;
+export const BOARD_BEHIND = 96 / TRACK_LEN;
+export const BOARD_FADE = 33.6 / TRACK_LEN;
+
+// The DOM layer the billboard faces render into — BEHIND the canvas. Each
+// board cuts a transparent hole in the canvas where its face is, depth-tested
+// like any mesh, so whatever is nearer (the cockpit, a car, a tree) covers the
+// face pixel-perfectly. Scene owns the element.
+export const boardLayer = { current: null };
+// 0 while the rear-view mirror renders: a hole there would be a black box
+export const boardHoles = { value: 1 };

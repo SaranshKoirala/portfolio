@@ -2,7 +2,7 @@ import React from "react";
 import ThemeToggle from "./ThemeToggle";
 
 // Name and time of day. The sound button is gone — audio comes on with the
-// engine when the car is started (S), like a car's does.
+// engine when the car is started (E), like a car's does.
 const NavBar = () => (
   <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex h-[4.5rem] items-center">
     <div className="shell flex w-full items-center justify-between gap-4">

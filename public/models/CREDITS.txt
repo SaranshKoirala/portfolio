@@ -1,0 +1,5 @@
+vehicles/ (crash debris), buildings/ — Kenney Car Kit, www.kenney.nl — CC0 1.0
+planes/ — Zuujis free game assets (aircraft) — CC0 1.0
+nature/ (island_tree_02, fir_sapling), ../textures/ (asphalt_02, leafy_grass), ../hdri/day.hdr (kloofendal_48d_partly_cloudy_puresky) — Poly Haven, polyhaven.com — CC0 1.0. Models decimated and recompressed.
+city/*.glb — Kenney City Kit Commercial 2.1 (kenney.nl), CC0
+animals/*.glb — stork, flamingo, parrot by mirada (ro.me), from the three.js examples

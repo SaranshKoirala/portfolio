@@ -3,7 +3,7 @@ import { drive, subscribe } from "../driveState";
 import { blip } from "../sfx";
 import { focusBoard } from "../focusState";
 
-// Shown parked in the dark at the end of the road. Driving on (hold ↑ or keep
+// Shown parked in the dark at the end of the road. Driving on (hold W or keep
 // scrolling) also answers it — the buttons are for people who want buttons.
 const EndCard = () => {
   const [state, setState] = useState({ show: false, lap: 0 });
@@ -44,7 +44,7 @@ const EndCard = () => {
         {state.lap === 0 && "That's the whole run — every project, the lot."}
         {state.lap === 1 && "Lap 2 done. Still here? I like you."}
         {state.lap === 2 &&
-          "Lap 3. The cones respawn — my gratitude doesn't run out."}
+          "Lap 3. The traffic respawns — my gratitude doesn't run out."}
         {state.lap === 3 && "Lap 4. Have you found all the secrets yet?"}
         {state.lap >= 4 &&
           `Lap ${state.lap + 1}?! Just email me already — the form's one board back.`}

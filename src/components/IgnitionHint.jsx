@@ -17,7 +17,7 @@ const IgnitionHint = () => {
   if (gone) return null;
   return (
     <div className="ignition-hint" aria-live="polite">
-      press <kbd>S</kbd> to start the engine
+      press <kbd>E</kbd> to start the engine
     </div>
   );
 };

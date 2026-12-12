@@ -31,20 +31,34 @@ const Controls = () => {
       {open && (
         <div className="controls-strip">
           <span>
-            <kbd>S</kbd> start
+            <kbd>E</kbd> start / stop engine
           </span>
           <span>
-            <kbd>↑</kbd> drive
+            <kbd>W</kbd> accelerate
           </span>
           <span>
-            <kbd>↓</kbd> reverse
+            <kbd>S</kbd> brake · reverse
           </span>
           <span>
-            <kbd>←</kbd>
-            <kbd>→</kbd> steer
+            <kbd>A</kbd>
+            <kbd>D</kbd> steer
           </span>
           <span>
             <kbd>H</kbd> horn
+          </span>
+          <span>
+            <kbd>V</kbd> driver's view
+          </span>
+          <span>
+            <kbd>M</kbd> radio on / off
+          </span>
+          <span>
+            <kbd>←</kbd>
+            <kbd>→</kbd> previous / next song
+          </span>
+          <span>
+            <kbd>↑</kbd>
+            <kbd>↓</kbd> volume up / down
           </span>
           <span className="controls-hint">psst — the road keeps secrets</span>
         </div>
