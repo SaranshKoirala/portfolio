@@ -1,11 +1,19 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
-import { AdditiveBlending, Box3, CanvasTexture, DoubleSide, Vector3 } from "three";
+import { AdditiveBlending, Box3, BoxGeometry, CanvasTexture, DoubleSide, Group, Mesh, MeshStandardMaterial, Vector3 } from "three";
 import { drive } from "../driveState";
 import { ROAD_W, zAt, recycle, hash, groundY, nearRiver } from "./constants";
 
 const v3 = new Vector3();
+// footprint sample points, as fractions of the half-extents: centre, corners, edge midpoints
+const FOOT = [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]];
+// how far up the slope under its footprint a house sits: 0 = on the low
+// side (back buried), 1 = on the high side (all foundation)
+const CUT = 0.4;
+// the stone foundation a house on a slope stands on; one shared box, scaled
+const FOUND_GEO = new BoxGeometry(1, 1, 1).translate(0, -0.5, 0); // top face at y 0
+const FOUND_MAT = new MeshStandardMaterial({ color: "#8C877F", roughness: 0.95 });
 const model = (dir, f) => `${process.env.PUBLIC_URL}/models/${dir}/${f}.glb`;
 
 // ── Buildings: Kenney houses (CC0), no two alike ──────────────────────────
@@ -65,7 +73,24 @@ const House = ({ url, kit, seed, night }) => {
     const s = 6 + hash(seed + 1) * 3.5;
     const tall = s * (0.85 + hash(seed + 2) * 0.45);
     o.scale.set(hash(seed + 3) > 0.5 ? -s : s, tall, s); // mirrored half the time
-    o.position.set(0, -b.min.y * tall - 0.5, 0); // footing sunk a little into slopes
+    o.position.set(0, -b.min.y * tall - 0.05, 0); // base at y 0, just seated
+    // footprint in this group's space (mirroring flips x), and a foundation
+    // under it that Row stretches down to the lowest ground each frame
+    const sx = o.scale.x;
+    const fx = [b.min.x * sx, b.max.x * sx];
+    const foot = {
+      cx: (fx[0] + fx[1]) / 2,
+      cz: ((b.min.z + b.max.z) / 2) * s,
+      hx: Math.abs(fx[1] - fx[0]) / 2,
+      hz: ((b.max.z - b.min.z) / 2) * s,
+    };
+    const base = new Mesh(FOUND_GEO, FOUND_MAT);
+    base.position.set(foot.cx, 0, foot.cz);
+    base.scale.set(foot.hx * 2 * 0.98, 0.01, foot.hz * 2 * 0.98);
+    base.receiveShadow = true;
+    const g = new Group();
+    g.add(o, base);
+    g.userData = { foot, base };
     const tint = TINTS[Math.floor(hash(seed + 4) * TINTS.length)];
     const mats = [];
     o.traverse((m) => {
@@ -77,7 +102,7 @@ const House = ({ url, kit, seed, night }) => {
       m.material.emissiveIntensity = 0;
       mats.push(m.material);
     });
-    return { obj: o, mats, lit: hash(seed + 5) < 0.85, glow: 1.6 + hash(seed + 6) * 1.4 };
+    return { obj: g, mats, lit: hash(seed + 5) < 0.85, glow: 1.6 + hash(seed + 6) * 1.4 };
   }, [scene, seed, kit]);
 
   useEffect(() => {
@@ -96,7 +121,28 @@ const Row = ({ gap, from, spread, seed, kit, night }) => {
     const carZ = zAt(drive.progress);
     group.current.children.forEach((h) => {
       recycle(h, count * gap, carZ);
-      h.position.y = groundY(h.position.x, h.position.z);
+      // Built the way hillside houses are: cut into the slope at the back
+      // (uphill, away from the road), standing on a short stone foundation at
+      // the front. Fully level with the high side puts the steep ones on a
+      // pedestal as tall as the house; level with the low side buries them.
+      const house = h.children[0]?.userData;
+      if (house?.foot) {
+        const { cx, cz, hx, hz } = house.foot;
+        const c = Math.cos(h.rotation.y);
+        const sn = Math.sin(h.rotation.y);
+        let lo = Infinity;
+        let hi = -Infinity;
+        for (const [dx, dz] of FOOT) {
+          const lx = cx + dx * hx;
+          const lz = cz + dz * hz;
+          const y = groundY(h.position.x + lx * c + lz * sn, h.position.z - lx * sn + lz * c);
+          lo = Math.min(lo, y);
+          hi = Math.max(hi, y);
+        }
+        const y = lo + (hi - lo) * CUT;
+        h.position.y = y;
+        house.base.scale.y = y - lo + 0.4; // reaches a little below the low side
+      } else h.position.y = groundY(h.position.x, h.position.z);
       h.visible = !nearRiver(h.position.z, 16); // no houses on the banks
     });
   });

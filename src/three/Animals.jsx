@@ -17,8 +17,11 @@ const useAnimal = (file, size, seed) => {
     const o = scene.clone(true);
     let mesh;
     o.traverse((m) => m.isMesh && (mesh = m));
-    // rest pose only: the morph targets inflate the geometry's own bounds
-    const box = new Box3().setFromBufferAttribute(mesh.geometry.attributes.position);
+    // rest pose only: the morph targets inflate the geometry's own bounds.
+    // Through the mesh's own transform: compressed (quantized) models keep
+    // their real size in the node's scale, not in the vertex data.
+    o.updateMatrixWorld(true);
+    const box = new Box3().setFromBufferAttribute(mesh.geometry.attributes.position).applyMatrix4(mesh.matrixWorld);
     const len = box.getSize(new Vector3());
     o.scale.setScalar(size / len.y);
     o.position.y = -box.min.y * o.scale.y;

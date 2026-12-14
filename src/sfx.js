@@ -10,6 +10,8 @@ const audio = () => {
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx) return null;
   ctx = ctx || new AudioCtx();
+  // Safari/Firefox can hand back a paused context; every caller is a key press
+  if (ctx.state === "suspended") ctx.resume();
   return ctx;
 };
 
@@ -450,7 +452,8 @@ let misses = 0; // files failed in a row, so a radio with none can't spin
 const announce = () =>
   window.dispatchEvent(
     new CustomEvent("radio:change", {
-      detail: { song: radio ? TRACKS[station] : null, volume },
+      // the name only once it's really playing; until then the dash says TUNING
+      detail: { song: radio && radio.live ? TRACKS[station] : null, tuning: !!radio && !radio.live, volume },
     })
   );
 
@@ -462,7 +465,8 @@ const radioOff = () => {
 };
 
 const play = (c, to) => {
-  radioOff();
+  radio?.stop(); // quietly: the dash goes straight to TUNING, no OFF blink
+  radio = null;
   station = (to + TRACKS.length) % TRACKS.length;
   if (!music) {
     music = c.createGain();
@@ -480,20 +484,29 @@ const play = (c, to) => {
       src.disconnect();
     },
   };
-  el.onplaying = () => (misses = 0);
+  el.onplaying = () => {
+    misses = 0;
+    if (me.live) return; // resumed after a stall: already announced
+    me.live = true;
+    announce();
+    const t = TRACKS[station];
+    window.dispatchEvent(new CustomEvent("egg:toast", { detail: { text: `📻 ${t.artist} — ${t.title}` } }));
+  };
   el.onended = () => radio === me && play(c, station + 1);
   el.onerror = () => {
     if (radio !== me) return;
-    if (++misses >= TRACKS.length) radioOff(); // nothing playable
-    else play(c, station + 1);
+    if (++misses >= TRACKS.length) {
+      radioOff(); // nothing playable: say so, rather than sit silent
+      window.dispatchEvent(new CustomEvent("egg:toast", { detail: { text: "📻 No songs found in /radio" } }));
+    } else play(c, station + 1);
   };
   el.play().catch(() => {});
   radio = me;
   announce();
 };
 
-// Each returns a short message for a toast (shown outside the driver's view),
-// or null when the dashboard says it all.
+// Each returns a short message for a toast, or null when there's nothing to
+// say yet (a song toasts its own name once it actually starts).
 const radioReady = () => (enabled ? audio() : null);
 
 // M: on / off
@@ -506,7 +519,7 @@ export const toggleRadio = () => {
   }
   misses = 0;
   play(c, station);
-  return `📻 ${TRACKS[station].artist} — ${TRACKS[station].title}`;
+  return null; // the song announces itself when it starts
 };
 
 // ← / →: previous / next song (switches the radio on)
@@ -515,7 +528,7 @@ export const skipSong = (dir) => {
   if (!c) return "📻 Start the engine first (E)";
   misses = 0;
   play(c, station + dir);
-  return `📻 ${TRACKS[station].artist} — ${TRACKS[station].title}`;
+  return null;
 };
 
 // ↑ / ↓: music volume, 0–100% in tenths

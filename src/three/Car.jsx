@@ -176,7 +176,7 @@ const centreStack = () =>
   });
 
 // the radio's display: green-on-black LCD, artist / song / volume bar
-const drawLcd = (g, w, h, song, volume) => {
+const drawLcd = (g, w, h, song, volume, tuning) => {
   g.fillStyle = "#0B1410";
   g.fillRect(0, 0, w, h);
   g.fillStyle = "#7CFFB0";
@@ -192,8 +192,8 @@ const drawLcd = (g, w, h, song, volume) => {
     fit(song.artist.toUpperCase(), 30);
     fit(`♪ ${song.title}`, 74);
   } else {
-    g.fillStyle = "#2F5A44";
-    fit("RADIO OFF   [M]", 52);
+    g.fillStyle = tuning ? "#7CFFB0" : "#2F5A44";
+    fit(tuning ? "TUNING…" : "RADIO OFF   [M]", 52);
   }
   g.fillStyle = "#2F5A44";
   g.font = "bold 22px monospace";
@@ -412,7 +412,7 @@ const Cockpit = ({ bodyColour }) => {
   useEffect(() => {
     const show = (e) => {
       const c = lcd.image;
-      drawLcd(c.getContext("2d"), c.width, c.height, e.detail.song, e.detail.volume);
+      drawLcd(c.getContext("2d"), c.width, c.height, e.detail.song, e.detail.volume, e.detail.tuning);
       lcd.needsUpdate = true;
     };
     window.addEventListener("radio:change", show);
